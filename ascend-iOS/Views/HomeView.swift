@@ -1,13 +1,11 @@
 import SwiftUI
 
 struct HomeView: View {
+    let topInset: CGFloat
+
     var body: some View {
-        GeometryReader { geometry in
-            TabScrollView(tab: .home) {
-                Text("Skills")
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: geometry.size.height)
-            }
+        RootTabPage(tab: .home, topInset: topInset) {
+            Color.clear.frame(height: 0)
         }
     }
 }

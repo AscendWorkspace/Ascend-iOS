@@ -18,14 +18,18 @@ struct ProfileView: View {
     @State private var draftNickname = ""
     @FocusState private var nicknameFocused: Bool
     @State private var savedAvatar: UIImage?
-    @State private var draftAvatar: ProfileAvatarStore.PreparedAvatar?
+    @State private var draftAvatar: PreparedAvatar?
+    @State private var isSaving = false
     @State private var photoSelection: PhotosPickerItem?
     @State private var errorMessage: String?
 
+    private struct PreparedAvatar {
+        let image: UIImage
+        let data: Data
+    }
+
     private let avatarSize: CGFloat = 125
     private let headerOffset: CGFloat = -35
-    private let navigationHeight: CGFloat = 44
-    private let navigationTopSpacing: CGFloat = 4
 
     var body: some View {
         TabScrollView(tab: .profile) {
@@ -40,18 +44,20 @@ struct ProfileView: View {
                 profileDetails
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, topInset + navigationTopSpacing + navigationHeight)
+            .padding(.top, ScreenNavigationBarMetrics.contentTop(topInset))
             .padding(.bottom, 24)
         }
         .overlay(alignment: .top) {
             if showsNavigation {
                 navigationButtons
-                    .padding(.top, topInset + navigationTopSpacing)
+                    .padding(.top, topInset + ScreenNavigationBarMetrics.topSpacing)
                     .transition(.identity)
             }
         }
         .task {
-            savedAvatar = ProfileAvatarStore.load()
+            let data = await ProfileAvatarStore.shared.load()
+            guard !Task.isCancelled, savedAvatar == nil, let data else { return }
+            savedAvatar = UIImage(data: data)
         }
         .task(id: photoSelection) {
             guard let selection = photoSelection else { return }
@@ -68,17 +74,14 @@ struct ProfileView: View {
     }
 
     private var navigationButtons: some View {
-        HStack {
+        ScreenNavigationBar(title: nil) {
             GlassNavigationButtonGroup(
                 items: [leadingItem],
                 animatesContentChanges: true,
                 pulseTrigger: isEditing,
                 capsuleRole: .leading
             )
-
-            Spacer(minLength: 0)
-                .allowsHitTesting(false)
-
+        } trailing: {
             // Keep the same UIKit button and capsule while changing the content.
             GlassNavigationButtonGroup(
                 items: [primaryItem],
@@ -88,8 +91,6 @@ struct ProfileView: View {
                 capsuleRole: .trailing
             )
         }
-        .frame(height: navigationHeight)
-        .padding(.horizontal, 16)
     }
 
     private var leadingItem: GlassNavigationButtonItem {
@@ -97,6 +98,7 @@ struct ProfileView: View {
             id: "profile-leading",
             systemImage: isEditing ? "xmark" : "chart.bar",
             accessibilityLabel: isEditing ? "Cancel" : "Analytics",
+            isEnabled: !isSaving,
             action: {
                 if isEditing {
                     cancelEditing()
@@ -113,7 +115,7 @@ struct ProfileView: View {
                 id: "profile-edit",
                 systemImage: "checkmark",
                 accessibilityLabel: "Done",
-                isEnabled: photoSelection == nil && !trimmedDraftNickname.isEmpty,
+                isEnabled: !isSaving && photoSelection == nil && !trimmedDraftNickname.isEmpty,
                 action: saveEditing
             )
         } else {
@@ -145,7 +147,12 @@ struct ProfileView: View {
                 .allowsHitTesting(!isEditing)
                 .accessibilityHidden(isEditing)
 
-            nicknameEditor
+            ProfileNicknameEditor(
+                nickname: $draftNickname,
+                isFocused: $nicknameFocused,
+                isEditing: isEditing
+            )
+                .disabled(isSaving)
                 .opacity(isEditing ? 1 : 0)
                 .frame(height: isEditing ? nil : 0, alignment: .top)
                 .clipped()
@@ -154,56 +161,6 @@ struct ProfileView: View {
         }
         .padding(.horizontal, 16)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isEditing)
-    }
-
-    private var nicknameEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
-                TextField("Nickname", text: $draftNickname)
-                    .font(.system(size: 17))
-                    .textContentType(.nickname)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .focused($nicknameFocused)
-                    .onSubmit { nicknameFocused = false }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-
-                Button {
-                    draftNickname = ""
-                    nicknameFocused = true
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear nickname")
-                .opacity(nicknameFocused && !draftNickname.isEmpty ? 1 : 0)
-                .allowsHitTesting(nicknameFocused && !draftNickname.isEmpty)
-                .accessibilityHidden(!nicknameFocused || draftNickname.isEmpty)
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 4)
-            .frame(minHeight: 52)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
-            )
-            // Include the padding and the empty clear-button slot in the tap
-            // target, without replacing the field's cursor/selection gestures.
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded {
-                if isEditing { nicknameFocused = true }
-            })
-
-            Text("Enter your name and add an optional profile photo")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
-        }
     }
 
     private var avatar: some View {
@@ -247,7 +204,7 @@ struct ProfileView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(photoSelection != nil)
+                .disabled(isSaving || photoSelection != nil)
                 .transition(.opacity)
             } else {
                 Text(displayName)
@@ -283,6 +240,7 @@ struct ProfileView: View {
     }
 
     private func cancelEditing() {
+        guard !isSaving else { return }
         nicknameFocused = false
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
             photoSelection = nil
@@ -294,16 +252,29 @@ struct ProfileView: View {
     }
 
     private func saveEditing() {
-        guard isEditing, photoSelection == nil, !trimmedDraftNickname.isEmpty else { return }
-        do {
-            if let draftAvatar {
-                try ProfileAvatarStore.save(draftAvatar.data)
-                savedAvatar = draftAvatar.image
-            }
-            nickname = trimmedDraftNickname
+        guard isEditing, !isSaving, photoSelection == nil, !trimmedDraftNickname.isEmpty else { return }
+        let name = trimmedDraftNickname
+        guard let draftAvatar else {
+            nickname = name
             cancelEditing()
-        } catch {
-            errorMessage = "Couldn't save the profile photo. Please try again."
+            return
+        }
+
+        // Prevent a second save or a cancelled edit from racing the committed
+        // file write. Preserve the draft on failure so the user can retry.
+        isSaving = true
+        nicknameFocused = false
+        Task { @MainActor in
+            do {
+                try await ProfileAvatarStore.shared.save(draftAvatar.data)
+                savedAvatar = draftAvatar.image
+                nickname = name
+                isSaving = false
+                cancelEditing()
+            } catch {
+                isSaving = false
+                errorMessage = "Couldn't save the profile photo. Please try again."
+            }
         }
     }
 
@@ -315,13 +286,17 @@ struct ProfileView: View {
         }
         do {
             guard let data = try await selection.loadTransferable(type: Data.self) else {
-                throw ProfileAvatarStore.AvatarError.invalidImage
+                throw ProfileAvatarImageProcessor.AvatarError.invalidImage
             }
             try Task.checkCancellation()
             guard isEditing, photoSelection == selection else { return }
-            let prepared = try ProfileAvatarStore.prepare(data)
+            let preparedData = try await ProfileAvatarStore.shared.prepare(data)
             try Task.checkCancellation()
             guard isEditing, photoSelection == selection else { return }
+            guard let image = UIImage(data: preparedData) else {
+                throw ProfileAvatarImageProcessor.AvatarError.invalidImage
+            }
+            let prepared = PreparedAvatar(image: image, data: preparedData)
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 draftAvatar = prepared
             }

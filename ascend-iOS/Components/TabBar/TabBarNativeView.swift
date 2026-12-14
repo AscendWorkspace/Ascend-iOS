@@ -5,16 +5,17 @@ import QuartzCore
 
 final class TabBarNativeView: UIView {
 
+    // Rendering, lens and gesture extensions share module-internal state.
     // MARK: - Configuration
 
-    private let tabs = TabItem.allCases
+    let tabs = TabItem.allCases
 
     private let inset: CGFloat = 4
     private let liftedInset: CGFloat = 4
 
-    private let movementDuration: TimeInterval = 0.4
-    private let liftDuration: TimeInterval = 0.25
-    private let minimumLiftDuration: TimeInterval = 0.22
+    let movementDuration: TimeInterval = 0.4
+    let liftDuration: TimeInterval = 0.25
+    let minimumLiftDuration: TimeInterval = 0.22
 
     // MARK: - Glass
 
@@ -35,66 +36,66 @@ final class TabBarNativeView: UIView {
     }()
 
     private let glassHost = UIView()
-    private let contentContainer = UIView()
+    let contentContainer = UIView()
 
     // MARK: - Content
 
-    private let normalContent = UIStackView()
-    private let selectedContent = UIStackView()
+    let normalContent = UIStackView()
+    let selectedContent = UIStackView()
 
     private let liftedContainer = UIView()
-    private let restingBackground = TabBarRestingMaterialView()
+    let restingBackground = TabBarRestingMaterialView()
 
-    private let fallbackSelection = UIView()
+    let fallbackSelection = UIView()
 
     // MARK: - Lens
 
-    private let lensController = LiquidLensComponent()
+    let lensController = LiquidLensComponent()
 
-    private var lens: UIView? {
+    var lens: UIView? {
         lensController.nativeView
     }
 
-    private let punchoutView = UIView()
+    let punchoutView = UIView()
     private let punchoutSink = UIView()
     private let punchoutTarget = UIView()
 
     // MARK: - Gesture State
 
-    private var selectedIndex = 0
+    var selectedIndex = 0
 
-    private var isTracking = false
-    private var isLifted = false
-    private var reduceMotion = false
+    var isTracking = false
+    var isLifted = false
+    var reduceMotion = false
 
-    private var initialTouchX: CGFloat = 0
-    private var initialLensCenter: CGFloat = 0
-    private var lastTouchX: CGFloat = 0
+    var initialTouchX: CGFloat = 0
+    var initialLensCenter: CGFloat = 0
+    var lastTouchX: CGFloat = 0
 
-    private var liftTimestamp: CFTimeInterval = 0
-    private var gestureGeneration = 0
+    var liftTimestamp: CFTimeInterval = 0
+    var gestureGeneration = 0
 
     private var lastLayoutSize: CGSize = .zero
 
     var onSelection: ((TabItem) -> Void)?
 
-    private let motionController = LiquidLensMotionController()
+    let motionController = LiquidLensMotionController()
 
     // MARK: - Geometry
 
-    private var itemWidth: CGFloat {
+    var itemWidth: CGFloat {
         max(0, bounds.width - inset * 2)
             / CGFloat(tabs.count)
     }
 
-    private var restingSize: CGSize {
+    var restingSize: CGSize {
         CGSize(
             width: itemWidth,
             height: bounds.height - inset * 2
         )
     }
 
-    private var liftedSize: CGSize {
+    var liftedSize: CGSize {
         CGSize(
             width: itemWidth + inset * 2 + liftedInset * 2,
             height: bounds.height + liftedInset * 2
@@ -190,88 +191,6 @@ final class TabBarNativeView: UIView {
         fallbackSelection.layer.cornerCurve = .circular
     }
 
-    // MARK: - Tab Items
-
-    private func configureStack(
-        _ stack: UIStackView,
-        selected: Bool
-    ) {
-        stack.axis = .horizontal
-        stack.distribution = .fillEqually
-        stack.spacing = 0
-        stack.isUserInteractionEnabled = false
-
-        for tab in tabs {
-            let icon = UIImageView(
-                image: UIImage(systemName: tab.icon)?
-                    .withRenderingMode(.alwaysTemplate)
-            )
-
-            icon.preferredSymbolConfiguration =
-                UIImage.SymbolConfiguration(
-                    pointSize: 24,
-                    weight: .regular
-                )
-
-            icon.contentMode = .scaleAspectFit
-
-            icon.tintColor = selected
-                ? .systemBlue
-                : .label
-
-            let title = UILabel()
-
-            title.text = tab.title
-            title.textAlignment = .center
-
-            title.font = .systemFont(
-                ofSize: 10,
-                weight: selected ? .semibold : .medium
-            )
-
-            title.textColor = selected
-                ? .systemBlue
-                : .label
-
-            let item = UIStackView(
-                arrangedSubviews: [icon, title]
-            )
-
-            item.axis = .vertical
-            item.alignment = .center
-            item.spacing = 4
-
-            icon.widthAnchor.constraint(
-                equalToConstant: 28
-            ).isActive = true
-
-            icon.heightAnchor.constraint(
-                equalToConstant: 28
-            ).isActive = true
-
-            title.heightAnchor.constraint(
-                equalToConstant: 12
-            ).isActive = true
-
-            let container = UIView()
-
-            container.addSubview(item)
-
-            item.translatesAutoresizingMaskIntoConstraints = false
-
-            NSLayoutConstraint.activate([
-                item.centerXAnchor.constraint(
-                    equalTo: container.centerXAnchor
-                ),
-                item.centerYAnchor.constraint(
-                    equalTo: container.centerYAnchor
-                )
-            ])
-
-            stack.addArrangedSubview(container)
-        }
-    }
-
     // MARK: - Layout
 
     override func layoutSubviews() {
@@ -331,13 +250,13 @@ final class TabBarNativeView: UIView {
         )
     }
 
-    private func centerForIndex(
+    func centerForIndex(
         _ index: Int
     ) -> CGFloat {
         inset + itemWidth * (CGFloat(index) + 0.5)
     }
 
-    private func indexForPosition(
+    func indexForPosition(
         _ x: CGFloat
     ) -> Int {
         guard itemWidth > 0 else {
@@ -350,7 +269,7 @@ final class TabBarNativeView: UIView {
         )
     }
 
-    private func clampPosition(
+    func clampPosition(
         _ x: CGFloat
     ) -> CGFloat {
         min(
@@ -409,320 +328,4 @@ final class TabBarNativeView: UIView {
         )
     }
 
-    // MARK: - Lift
-
-    private func setLifted(_ lifted: Bool) {
-        guard !lifted || !reduceMotion else { return }
-        guard isLifted != lifted else {
-            return
-        }
-
-        isLifted = lifted
-
-        lensController.setLifted(
-            lifted,
-            animated: !reduceMotion
-        )
-
-        setLensSize(
-            lifted: lifted,
-            animated: !reduceMotion
-        )
-
-        let contentScale: CGFloat = lifted ? 1.15 : 1
-
-        let updates = {
-            self.restingBackground.alpha = lifted ? 0 : 1
-
-            for container in self.selectedContent.arrangedSubviews {
-                container.subviews.first?.transform = CGAffineTransform(
-                    scaleX: contentScale,
-                    y: contentScale
-                )
-            }
-        }
-
-        if reduceMotion {
-            UIView.performWithoutAnimation(updates)
-        } else {
-            UIView.animate(
-                withDuration: movementDuration,
-                delay: 0,
-                options: [
-                    .allowUserInteraction,
-                    .beginFromCurrentState,
-                    .curveEaseInOut
-                ],
-                animations: updates
-            )
-        }
-    }
-
-    private func setLensSize(
-        lifted: Bool,
-        animated: Bool
-    ) {
-        let size = lifted ? liftedSize : restingSize
-
-        guard size.width > 0,
-              size.height > 0
-        else {
-            return
-        }
-
-        let newBounds = CGRect(
-            origin: .zero,
-            size: size
-        )
-
-        let updates = {
-            self.lens?.bounds = newBounds
-
-            self.punchoutView.bounds = newBounds
-
-            self.punchoutView.layer.cornerRadius =
-                min(size.width, size.height) / 2
-
-            self.lens?.layoutIfNeeded()
-
-            self.fallbackSelection.bounds = newBounds
-
-            self.fallbackSelection.layer.cornerRadius =
-                min(size.width, size.height) / 2
-        }
-
-        if animated {
-            UIView.animate(
-                springDuration: liftDuration,
-                bounce: 0,
-                initialSpringVelocity: 0,
-                delay: 0,
-                options: [
-                    .allowUserInteraction,
-                    .beginFromCurrentState
-                ],
-                animations: updates
-            )
-        } else {
-            UIView.performWithoutAnimation(updates)
-        }
-    }
-
-    // MARK: - Lens Movement
-
-    private func moveLens(
-        to x: CGFloat,
-        duration: TimeInterval,
-        flexEnabled: Bool
-    ) {
-        guard itemWidth > 0 else {
-            return
-        }
-
-        let duration = reduceMotion ? 0 : duration
-        let target = clampPosition(x)
-
-        guard let lens else {
-            moveFallback(
-                to: target,
-                duration: duration
-            )
-            return
-        }
-
-        let center = CGPoint(
-            x: target,
-            y: contentContainer.bounds.midY
-        )
-
-        motionController.move(
-            lensLayer: lens.layer,
-            punchoutLayer: punchoutView.layer,
-            to: center,
-            duration: duration,
-            flexEnabled: flexEnabled,
-            liftedWidth: liftedSize.width
-        )
-    }
-
-    // MARK: - Gesture
-
-    private func configureGesture() {
-        let gesture = UILongPressGestureRecognizer(
-            target: self,
-            action: #selector(handleSelection(_:))
-        )
-
-        gesture.minimumPressDuration = 0
-        gesture.allowableMovement = .greatestFiniteMagnitude
-
-        gesture.numberOfTouchesRequired = 1
-
-        gesture.cancelsTouchesInView = false
-        gesture.delaysTouchesBegan = false
-        gesture.delaysTouchesEnded = false
-
-        addGestureRecognizer(gesture)
-    }
-
-    @objc private func handleSelection(
-        _ gesture: UILongPressGestureRecognizer
-    ) {
-        let x = gesture.location(in: self).x
-
-        switch gesture.state {
-
-        case .began:
-            gestureGeneration += 1
-
-            isTracking = true
-
-            initialTouchX = x
-            lastTouchX = x
-
-            let index = indexForPosition(x)
-
-            initialLensCenter = centerForIndex(index)
-
-            liftTimestamp = CACurrentMediaTime()
-
-            setLifted(true)
-
-            moveLens(
-                to: initialLensCenter,
-                duration: movementDuration,
-                flexEnabled: true
-            )
-
-        case .changed:
-            lastTouchX = x
-
-            let translation =
-                x - initialTouchX
-
-            let target =
-                initialLensCenter + translation
-
-            moveLens(
-                to: target,
-                duration: 0.08,
-                flexEnabled: true
-            )
-
-        case .ended:
-            selectedIndex = indexForPosition(lastTouchX)
-
-            finishGesture()
-
-            onSelection?(tabs[selectedIndex])
-
-        case .cancelled, .failed:
-            finishGesture()
-
-        default:
-            break
-        }
-    }
-
-    private func finishGesture() {
-        guard isTracking else {
-            return
-        }
-
-        isTracking = false
-
-        let generation = gestureGeneration
-
-        let target = centerForIndex(selectedIndex)
-
-        moveLens(
-            to: target,
-            duration: movementDuration,
-            flexEnabled: true
-        )
-
-        if reduceMotion {
-            setLifted(false)
-            return
-        }
-
-        let elapsed =
-            CACurrentMediaTime() - liftTimestamp
-
-        let remaining = max(
-            0,
-            minimumLiftDuration - elapsed
-        )
-
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + remaining
-        ) { [weak self] in
-            guard
-                let self,
-                self.gestureGeneration == generation,
-                !self.isTracking
-            else {
-                return
-            }
-
-            self.setLifted(false)
-        }
-    }
-
-    // MARK: - Fallback
-
-    private func moveFallback(
-        to x: CGFloat,
-        duration: TimeInterval
-    ) {
-        let updates = {
-            self.fallbackSelection.center = CGPoint(
-                x: x,
-                y: self.contentContainer.bounds.midY
-            )
-
-            self.updateFallbackColors()
-        }
-
-        if duration > 0 {
-            UIView.animate(
-                withDuration: duration,
-                delay: 0,
-                options: [
-                    .beginFromCurrentState,
-                    .allowUserInteraction,
-                    .curveEaseInOut
-                ],
-                animations: updates
-            )
-        } else {
-            UIView.performWithoutAnimation(updates)
-        }
-    }
-
-    private func updateFallbackColors() {
-        for (index, container) in normalContent
-            .arrangedSubviews.enumerated() {
-
-            let selected = index == selectedIndex
-
-            guard let stack =
-                container.subviews.first as? UIStackView
-            else {
-                continue
-            }
-
-            for view in stack.arrangedSubviews {
-                if let icon = view as? UIImageView {
-                    icon.tintColor =
-                        selected ? .systemBlue : .label
-                }
-
-                if let title = view as? UILabel {
-                    title.textColor =
-                        selected ? .systemBlue : .label
-                }
-            }
-        }
-    }
 }

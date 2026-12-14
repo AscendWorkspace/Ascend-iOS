@@ -1,37 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// A UIKit container owns the application screen stack. SwiftUI views are screen
-/// content, not the transition container. The tab root is kept alive on push.
-struct ScreenNavigationHost: UIViewControllerRepresentable {
-    @Environment(\.colorScheme) private var colorScheme
-
-    func makeUIViewController(context: Context) -> ScreenNavigationController {
-        let controller = ScreenNavigationController()
-        controller.synchronizeInterfaceStyle(colorScheme == .dark ? .dark : .light)
-        let registry = ScreenNavigationBarRegistry()
-        let root = UIHostingController(rootView: TabRootView(
-            onAppearance: { [weak controller] in controller?.openAppearance() },
-            onAnalytics: { [weak controller] in controller?.openAnalytics() },
-            onTabNavigationStarted: { [weak controller] in controller?.tabNavigationStarted() }
-        ).environment(\.screenNavigationBarRegistry, registry))
-        controller.installRoot(root, registry: registry)
-        return controller
-    }
-
-    func updateUIViewController(_ controller: ScreenNavigationController, context: Context) {
-        controller.synchronizeInterfaceStyle(colorScheme == .dark ? .dark : .light)
-    }
-}
-
 final class ScreenNavigationController: UIViewController, UIGestureRecognizerDelegate {
-    private var stack: [UIViewController] = []
+    // Transition extensions share this module-internal state.
+    var stack: [UIViewController] = []
     private var barRegistries: [ObjectIdentifier: ScreenNavigationBarRegistry] = [:]
-    private var barFlight: ScreenNavigationBarFlight?
-    private var cornerStates: [CornerState] = []
-    private var statusBarController: UIViewController?
+    var barFlight: ScreenNavigationBarFlight?
+    var cornerStates: [CornerState] = []
+    var statusBarController: UIViewController?
 
-    private struct CornerState {
+    struct CornerState {
         let screen: UIView
         let radius: CGFloat
         let curve: CALayerCornerCurve
@@ -83,34 +61,34 @@ final class ScreenNavigationController: UIViewController, UIGestureRecognizerDel
         super.viewDidDisappear(animated)
         stack.last?.endAppearanceTransition()
     }
-    private var active: Transition?
+    var active: Transition?
     private var layoutSize: CGSize = .zero
-    private let dim = UIView()
-    private let shadow = UIView()
-    private var direction: CGFloat = 1
-    private var animationGeneration = 0
-    private var trackingLink: CADisplayLink?
-    private var trackingTime: CFTimeInterval?
-    private var running: RunningCurve?
-    private var state = ScreenNavigationState(value: 0)
-    private var dragTarget: CGFloat = 0
-    private var dragBase: CGFloat = 0
-    private var tracker: ScreenPopTracker?
+    let dim = UIView()
+    let shadow = UIView()
+    var direction: CGFloat = 1
+    var animationGeneration = 0
+    var trackingLink: CADisplayLink?
+    var trackingTime: CFTimeInterval?
+    var running: RunningCurve?
+    var state = ScreenNavigationState(value: 0)
+    var dragTarget: CGFloat = 0
+    var dragBase: CGFloat = 0
+    var tracker: ScreenPopTracker?
     private var appearanceTarget: CGFloat?
 
-    private struct Transition {
+    struct Transition {
         let top: UIViewController
         let bottom: UIViewController
         let isPush: Bool
     }
 
-    private struct RunningCurve {
+    struct RunningCurve {
         let curve: ScreenNavigationCurve
         let start: CFTimeInterval
         let atCommit: Bool
     }
 
-    private lazy var pan: ScreenNavigationPan = {
+    lazy var pan: ScreenNavigationPan = {
         let recognizer = ScreenNavigationPan(target: self, action: #selector(handlePan(_:)))
         recognizer.maximumNumberOfTouches = 1
         recognizer.delaysTouchesBegan = false
@@ -271,7 +249,7 @@ final class ScreenNavigationController: UIViewController, UIGestureRecognizerDel
         }
     }
 
-    private func beginTransition(top: UIViewController, bottom: UIViewController, initial: CGFloat) {
+    func beginTransition(top: UIViewController, bottom: UIViewController, initial: CGFloat) {
         let topRegistry = barRegistries[ObjectIdentifier(top)]
         let bottomRegistry = barRegistries[ObjectIdentifier(bottom)]
         let resumesFlight: Bool
@@ -330,7 +308,7 @@ final class ScreenNavigationController: UIViewController, UIGestureRecognizerDel
         apply(initial)
     }
 
-    private func updateAppearance(toward target: CGFloat, animated: Bool) {
+    func updateAppearance(toward target: CGFloat, animated: Bool) {
         guard let active, appearanceTarget != target else { return }
         appearanceTarget = target
         if view.window != nil {
@@ -347,157 +325,7 @@ final class ScreenNavigationController: UIViewController, UIGestureRecognizerDel
 
     private var appearancePending = false
 
-    private func displayCornerRadius() -> CGFloat {
-        guard let window = view.window else { return 0 }
-        let screen = window.screen
-        let size = window.bounds.size
-        let display = screen.bounds.size
-        guard abs(min(size.width, size.height) - min(display.width, display.height)) < 1,
-              abs(max(size.width, size.height) - max(display.width, display.height)) < 1 else { return 0 }
-        // The same display-radius lookup used by Telegram's native reference tools.
-        let key = "_displayCornerRadius"
-        guard screen.responds(to: NSSelectorFromString(key)),
-              let value = screen.value(forKey: key) as? NSNumber else { return 0 }
-        return max(0, CGFloat(value.doubleValue))
-    }
-
-    private func restoreCorners() {
-        for state in cornerStates {
-            state.screen.layer.cornerRadius = state.radius
-            state.screen.layer.cornerCurve = state.curve
-            state.screen.clipsToBounds = state.clips
-        }
-        cornerStates.removeAll()
-    }
-
-    private func geometry(_ progress: CGFloat) -> ScreenNavigationGeometry {
-        ScreenNavigationGeometry(progress: progress, width: view.bounds.width,
-                                 scale: view.window?.screen.scale ?? traitCollection.displayScale,
-                                 direction: direction)
-    }
-
-    private func apply(_ progress: CGFloat) {
-        guard let active else { return }
-        let g = geometry(progress)
-        let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        active.top.view.layer.position = CGPoint(x: center.x + g.topX, y: center.y)
-        active.bottom.view.layer.position = CGPoint(x: center.x + g.bottomX, y: center.y)
-        shadow.layer.position = CGPoint(x: center.x + g.topX, y: center.y)
-        dim.layer.bounds = CGRect(x: 0, y: 0, width: g.dimWidth, height: view.bounds.height)
-        dim.layer.position = CGPoint(x: g.dimX + g.dimWidth / 2, y: center.y)
-        dim.layer.opacity = Float(g.dimAlpha)
-        CATransaction.commit()
-        if tracker != nil { updateSwipeStatusBar(progress) }
-    }
-
-    private func updateSwipeStatusBar(_ progress: CGFloat) {
-        guard let active else { return }
-        let controller = progress >= 0.3 ? active.bottom : active.top
-        if statusBarController !== controller {
-            statusBarController = controller
-            setNeedsStatusBarAppearanceUpdate()
-        }
-    }
-
-    private func settle(to target: CGFloat, spring: ScreenNavigationSpring, velocity: CGFloat, continuing: Bool) {
-        guard let active else { return }
-        stopTracking()
-        updateAppearance(toward: target, animated: !UIAccessibility.isReduceMotionEnabled)
-        if target == 1, stack.last === active.top {
-            stack.removeLast()
-        }
-        if UIAccessibility.isReduceMotionEnabled || view.bounds.width <= 0 {
-            barFlight?.restore()
-            barFlight = nil
-            finish(at: target)
-            return
-        }
-        state.velocity = velocity
-        let curve = ScreenNavigationCurve(initial: state, target: target, spring: spring,
-                                          clamps: spring.dampingRatio < 1)
-        let start = CACurrentMediaTime()
-        running = RunningCurve(curve: curve, start: start, atCommit: !continuing)
-        animationGeneration += 1
-        let generation = animationGeneration
-        if curve.duration <= 0 {
-            barFlight?.switchToTop(target == 0, continuing: continuing)
-            finish(at: target)
-            return
-        }
-        let layouts = curve.samples.map { geometry($0) }
-        let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            guard let self, self.animationGeneration == generation else { return }
-            self.finish(at: target)
-        }
-        apply(target)
-        func install(_ layer: CALayer, key: String, values: [Any]) {
-            let animation = CAKeyframeAnimation(keyPath: key)
-            animation.values = values
-            animation.keyTimes = curve.keyTimes
-            animation.duration = curve.duration
-            // Initial motion starts at the commit, not at the time Swift entered this method.
-            if continuing { animation.beginTime = layer.convertTime(start, from: nil) }
-            animation.calculationMode = .linear
-            animation.fillMode = .backwards
-            layer.add(animation, forKey: "ascend.navigation." + key)
-        }
-        func point(_ x: CGFloat) -> NSValue { NSValue(cgPoint: CGPoint(x: x, y: center.y)) }
-        install(active.top.view.layer, key: "position", values: layouts.map { point(center.x + $0.topX) })
-        install(active.bottom.view.layer, key: "position", values: layouts.map { point(center.x + $0.bottomX) })
-        install(shadow.layer, key: "position", values: layouts.map { point(center.x + $0.topX) })
-        install(dim.layer, key: "position", values: layouts.map { point($0.dimX + $0.dimWidth / 2) })
-        install(dim.layer, key: "bounds", values: layouts.map {
-            NSValue(cgRect: CGRect(x: 0, y: 0, width: $0.dimWidth, height: view.bounds.height))
-        })
-        install(dim.layer, key: "opacity", values: layouts.map { NSNumber(value: Double($0.dimAlpha)) })
-        CATransaction.commit()
-        // Separate transaction/clock: glass may still be animating when the screens settle.
-        barFlight?.switchToTop(target == 0, continuing: continuing)
-        startDisplayLink()
-    }
-
-    private func elapsed(_ running: RunningCurve) -> CFTimeInterval {
-        if let layer = active?.top.view.layer,
-           let animation = layer.animation(forKey: "ascend.navigation.position"), animation.beginTime > 0 {
-            return max(0, layer.convertTime(CACurrentMediaTime(), from: nil) - animation.beginTime)
-        }
-        return running.atCommit ? 0 : max(0, CACurrentMediaTime() - running.start)
-    }
-
-    /// Catch an in-flight transition at its presentation time, rather than restarting
-    /// from a model-layer endpoint. Invalidates the previous completion.
-    private func interruptMotion() {
-        animationGeneration += 1
-        if let running {
-            state = running.curve.state(at: elapsed(running))
-            // Read the presented position, not the endpoint in the model layer.
-            if let top = active?.top.view.layer.presentation(), view.bounds.width > 0 {
-                state.value = (top.position.x - view.bounds.midX) / (view.bounds.width * direction)
-            }
-        }
-        running = nil
-        stopTracking()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        apply(state.value)
-        removeMotionAnimations()
-        CATransaction.commit()
-    }
-
-    private func removeMotionAnimations() {
-        guard let active else { return }
-        for layer in [active.top.view.layer, active.bottom.view.layer, shadow.layer, dim.layer] {
-            for key in ["position", "bounds", "opacity"] {
-                layer.removeAnimation(forKey: "ascend.navigation." + key)
-            }
-        }
-    }
-
-    private func finish(at target: CGFloat) {
+    func finish(at target: CGFloat) {
         guard let active else { return }
         animationGeneration += 1
         running = nil
@@ -550,151 +378,6 @@ final class ScreenNavigationController: UIViewController, UIGestureRecognizerDel
         }
     }
 
-    @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-        let width = max(1, view.bounds.width)
-        let translation = recognizer.translation(in: view).x * direction
-        let velocity = recognizer.velocity(in: view).x * direction
-        let time = CACurrentMediaTime()
-        switch recognizer.state {
-        case .began:
-            guard stack.count > 1 else { return }
-            if let active {
-                guard running?.curve.target == 0 else { return }
-                interruptMotion()
-                // A caught push starts its pop from zero; a returning pop keeps its current phase.
-                dragBase = active.isPush ? 0 : state.value
-            } else {
-                beginTransition(top: stack[stack.count - 1], bottom: stack[stack.count - 2], initial: 0)
-                dragBase = 0
-            }
-            dragTarget = min(1, max(0, dragBase))
-            tracker = ScreenPopTracker(width: width)
-            tracker?.record(time: time, translation: translation, velocity: velocity, changed: false)
-            updateAppearance(toward: 1, animated: true)
-            trackFinger()
-        case .changed:
-            guard tracker != nil else { return }
-            dragTarget = min(1, max(0, dragBase + translation / width))
-            tracker?.record(time: time, translation: translation, velocity: velocity, changed: true)
-            trackFinger()
-        case .ended:
-            guard var tracker else { return }
-            tracker.record(time: time, translation: translation, velocity: velocity, changed: false)
-            let decision = tracker.release(progress: dragTarget, velocity: velocity)
-            self.tracker = nil
-            settle(to: decision.finish ? 1 : 0, spring: .release, velocity: decision.velocity, continuing: true)
-        case .cancelled, .failed:
-            guard tracker != nil else { return }
-            tracker = nil
-            settle(to: 0, spring: .tap, velocity: 0, continuing: true)
-        default: break
-        }
-    }
-
-    private func trackFinger() {
-        if UIAccessibility.isReduceMotionEnabled { return }
-        startDisplayLink()
-    }
-
-    private func startDisplayLink() {
-        guard trackingLink == nil else { return }
-        let proxy = ScreenNavigationDisplayLinkTarget(owner: self)
-        let link = CADisplayLink(target: proxy, selector: #selector(ScreenNavigationDisplayLinkTarget.tick(_:)))
-        let maximum = Float(view.window?.screen.maximumFramesPerSecond ?? 60)
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: maximum, preferred: maximum)
-        trackingTime = nil
-        trackingLink = link
-        link.add(to: .main, forMode: .common)
-    }
-
-    fileprivate func trackingFrame(_ link: CADisplayLink) {
-        if let running, tracker == nil {
-            updateSwipeStatusBar(running.curve.state(at: elapsed(running)).value)
-            return
-        }
-        guard tracker != nil else { stopTracking(); return }
-        let dt = trackingTime.map { CGFloat(link.timestamp - $0) } ?? 0
-        trackingTime = link.timestamp
-        state = ScreenNavigationSpring.tracking.step(state, toward: dragTarget, dt: dt, clampAtTarget: true)
-        apply(state.value)
-        if state.isResting(at: dragTarget) {
-            state = .init(value: dragTarget)
-            apply(dragTarget)
-        }
-    }
-
-    private func stopTracking() {
-        trackingLink?.invalidate()
-        trackingLink = nil
-        trackingTime = nil
-    }
-
-    private func presentedHit(_ controller: UIViewController, point: CGPoint, event: UIEvent?) -> UIView? {
-        let screen = controller.view!
-        var local = view.convert(point, to: screen)
-        if let presented = screen.layer.presentation() {
-            local.x -= presented.position.x - screen.layer.position.x
-            local.y -= presented.position.y - screen.layer.position.y
-        }
-        return screen.hitTest(local, with: event)
-    }
-
-    private func gestureHitTest(_ point: CGPoint, event: UIEvent?) -> UIView? {
-        if let capsule = barFlight?.restrictionView(at: point) { return capsule }
-        if let active { return presentedHit(active.top, point: point, event: event) }
-        return stack.last.flatMap { presentedHit($0, point: point, event: event) }
-    }
-
-    fileprivate func transitionHitTest(_ point: CGPoint, event: UIEvent?) -> UIView? {
-        guard let active else {
-            // A Back press is another navigation transition, not an ordinary
-            // bar interaction. Keep the existing renderer for the ensuing pop.
-            if let back = barFlight?.lingeringBackHit(at: point, event: event) { return back }
-            // During a glass linger the original control, not the flight's
-            // transparent forwarding button, must receive a new press.
-            if barFlight?.handOverIfNeeded(at: point, event: event) == true,
-               let destination = stack.last {
-                return presentedHit(destination, point: point, event: event)
-            }
-            return nil
-        }
-        if tracker == nil, let running {
-            // Like Telegram's back hole, the incoming back action can reverse a push.
-            if running.curve.target == 0, let back = barFlight?.backHit(at: point) { return back }
-            if elapsed(running) >= 0.25 {
-                let heading = running.curve.target == 0 ? active.top : active.bottom
-                if let hit = barFlight?.destinationHit(at: point) { return hit }
-                return presentedHit(heading, point: point, event: event) ?? view
-            }
-        }
-        return view
-    }
-
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === pan, pan.numberOfTouches == 0 else { return true }
-        let v = pan.velocity(in: view)
-        let x = v.x * direction
-        return stack.count > 1 && x >= 4 && !(abs(v.y) > 4 && abs(v.y) > abs(x) * 2.5)
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        false
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        gestureRecognizer === pan && otherGestureRecognizer is UIPanGestureRecognizer && !(otherGestureRecognizer is ScreenNavigationPan)
-    }
-}
-
-private final class ScreenNavigationDisplayLinkTarget: NSObject {
-    weak var owner: ScreenNavigationController?
-    init(owner: ScreenNavigationController) { self.owner = owner }
-    @objc func tick(_ link: CADisplayLink) {
-        guard let owner else { link.invalidate(); return }
-        owner.trackingFrame(link)
-    }
 }
 
 private final class ScreenNavigationContainerView: UIView {

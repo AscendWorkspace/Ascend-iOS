@@ -44,8 +44,6 @@ struct TabRootView: View {
                             maxWidth: .infinity,
                             maxHeight: .infinity
                         )
-                        // Only Profile scrolls into the status-bar region.
-                        .padding(.top, tab == .profile ? 0 : safeTop)
                         .offset(x: swipeController.pageBaseOffset(tab, width: geometry.size.width))
                         .allowsHitTesting(
                             controller.selectedTab == tab && !swipeController.isSettling
@@ -94,7 +92,7 @@ struct TabRootView: View {
             .onChange(of: geometry.size.width) { _, _ in
                 swipeController.resetSwipe()
             }
-            // Expand the clipped page viewport, not just the Profile scroll view.
+            // Every tab scrolls beneath its own sticky navigation row.
             .ignoresSafeArea(.container, edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
@@ -159,13 +157,13 @@ struct TabRootView: View {
     private func tabContent(_ tab: TabItem, topInset: CGFloat) -> some View {
         switch tab {
         case .home:
-            HomeView()
+            HomeView(topInset: topInset)
 
         case .skills:
-            SkillsView()
+            SkillsView(topInset: topInset)
 
         case .quests:
-            QuestsView()
+            QuestsView(topInset: topInset)
 
         case .profile:
             ProfileView(
