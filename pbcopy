@@ -1,0 +1,396 @@
+diff --git a/ascend-iOS.xcodeproj/project.xcproj b/ascend-iOS.xcodeproj/project.xcproj
+index 9a28885..1ecad79 100644
+--- a/ascend-iOS.xcodeproj/project.xcproj
++++ b/ascend-iOS.xcodeproj/project.xcproj
+@@ -11,12 +11,47 @@
+     ],
+   },
+   "files": [
+-    { "kind": "folder", "path": "ascend-iOS", "target-membership": [ "ascend-iOS" ] },
+     {
++      "kind": "folder",
++      "path": "ascend-iOS",
++      "target-membership": [
++        "ascend-iOS",
++      ],
++      "membership-exceptions": [
++        {
++          "target": "ascend-iOS",
++          "exclusions": [
++            "Info.plist",
++          ],
++        },
++      ],
++    }, {
++      "kind": "folder",
++      "path": "AppWidgets",
++      "target-membership": [
++        "AppWidgetsExtension",
++      ],
++      "membership-exceptions": [
++        {
++          "target": "AppWidgetsExtension",
++          "exclusions": [
++            "Info.plist",
++          ],
++        },
++      ],
++    }, {
++      "kind": "group",
++      "name": "Frameworks",
++      "children": [
++        { "path": "<SDK>/System/Library/Frameworks/WidgetKit.framework", "target-membership": [ "AppWidgetsExtension/frameworks" ] },
++        { "path": "<SDK>/System/Library/Frameworks/SwiftUI.framework", "target-membership": [ "AppWidgetsExtension/frameworks" ] },
++      ],
++    }, {
+       "kind": "group",
+       "name": "Products",
+       "children": [
+         { "path": "<PRODUCTS>/ascend-iOS.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
++        { "path": "<PRODUCTS>/AppWidgetsExtension.appex", "id": "1E8F90A830CE1F9F00D13E0E", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "ascend-iOS/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+       ],
+     },
+   ],
+@@ -26,18 +61,33 @@
+       "id": "000000000000000100000000",
+       "product": "Products/ascend-iOS.app",
+       "product-type": "application",
++      "dependencies": [
++        "AppWidgetsExtension",
++      ],
+       "build-phases": [
+         "compile-sources",
+         "frameworks",
+         "resources",
++        {
++          "kind": "copy",
++          "name": "Embed Foundation Extensions",
++          "bundle-base-path": "plugins-directory",
++        },
+       ],
+       "build-settings": {
++        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
++        "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS": "NO",
+         "CODE_SIGN_STYLE": "Automatic",
+         "CURRENT_PROJECT_VERSION": "1",
+         "ENABLE_APP_SANDBOX": "YES",
+         "ENABLE_PREVIEWS": "YES",
+         "ENABLE_USER_SELECTED_FILES": "readonly",
+         "GENERATE_INFOPLIST_FILE": "YES",
++        "INFOPLIST_FILE": "ascend-iOS/Info.plist",
++        "INFOPLIST_KEY_CFBundleDisplayName": "Ascend",
++        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
++        "INFOPLIST_KEY_NSSupportsLiveActivities": "YES",
++        "INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates": "YES",
+         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
+         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
+         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
+@@ -51,18 +101,60 @@
+         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/Frameworks",
+         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
+         "MARKETING_VERSION": "1.0",
+-        "PRODUCT_BUNDLE_IDENTIFIER": "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)",
++        "PRODUCT_BUNDLE_IDENTIFIER": "com.maksimdurmanovpersonalteam.ascendiOS",
+         "PRODUCT_NAME": "$(TARGET_NAME)",
+         "REGISTER_APP_GROUPS": "YES",
+         "SDKROOT": "auto",
+         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+-        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator macosx xros xrsimulator",
++        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
++        "SUPPORTS_MACCATALYST": "NO",
+         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+         "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+         "SWIFT_EMIT_LOC_STRINGS": "YES",
+         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+         "SWIFT_VERSION": "5.0",
+-        "TARGETED_DEVICE_FAMILY": "1,2,7",
++        "TARGETED_DEVICE_FAMILY": "1,2",
++      },
++    }, {
++      "name": "AppWidgetsExtension",
++      "id": "1E8F90A730CE1F9F00D13E0E",
++      "product": "Products/AppWidgetsExtension.appex",
++      "product-type": "app-extension",
++      "build-phases": [
++        "compile-sources",
++        "frameworks",
++        "resources",
++      ],
++      "build-settings": {
++        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
++        "ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME": "WidgetBackground",
++        "CODE_SIGN_STYLE": "Automatic",
++        "CURRENT_PROJECT_VERSION": "1",
++        "GENERATE_INFOPLIST_FILE": "YES",
++        "INFOPLIST_FILE": "AppWidgets/Info.plist",
++        "INFOPLIST_KEY_CFBundleDisplayName": "AppWidgets",
++        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
++        "LD_RUNPATH_SEARCH_PATHS": [
++          "$(inherited)",
++          "@executable_path/Frameworks",
++          "@executable_path/../../Frameworks",
++        ],
++        "MARKETING_VERSION": "1.0",
++        "PRODUCT_BUNDLE_IDENTIFIER": "com.maksimdurmanovpersonalteam.ascendiOS.AppWidgets",
++        "PRODUCT_NAME": "$(TARGET_NAME)",
++        "SDKROOT": "iphoneos",
++        "SKIP_INSTALL": "YES",
++        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
++        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
++        "SUPPORTS_MACCATALYST": "NO",
++        "SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD": "NO",
++        "SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD": "NO",
++        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
++        "SWIFT_EMIT_LOC_STRINGS": "YES",
++        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
++        "SWIFT_VERSION": "5.0",
++        "TARGETED_DEVICE_FAMILY": "1,2",
++        "VALIDATE_PRODUCT[config=Release]": "YES",
+       },
+     },
+   ],
+@@ -101,6 +193,7 @@
+     "DEAD_CODE_STRIPPING": "YES",
+     "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
+     "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
++    "DEVELOPMENT_TEAM": "6KF6X575XU",
+     "DRIVERKIT_DEPLOYMENT_TARGET": "27.2",
+     "ENABLE_NS_ASSERTIONS[config=Release]": "NO",
+     "ENABLE_STRICT_OBJC_MSGSEND": "YES",
+@@ -136,6 +229,6 @@
+     "WATCHOS_DEPLOYMENT_TARGET": "27.2",
+     "XROS_DEPLOYMENT_TARGET": "27.2",
+   },
+-  "last-upgrade": "27.0",
+-  "last-swift-update": "27.0",
++  "last-upgrade": "27.2",
++  "last-swift-update": "27.2",
+ }
+diff --git a/ascend-iOS.xcodeproj/xcuserdata/whoami.xcuserdatad/xcschemes/xcschememanagement.plist b/ascend-iOS.xcodeproj/xcuserdata/whoami.xcuserdatad/xcschemes/xcschememanagement.plist
+index aaf8854..8344141 100644
+--- a/ascend-iOS.xcodeproj/xcuserdata/whoami.xcuserdatad/xcschemes/xcschememanagement.plist
++++ b/ascend-iOS.xcodeproj/xcuserdata/whoami.xcuserdatad/xcschemes/xcschememanagement.plist
+@@ -4,11 +4,21 @@
+ <dict>
+ 	<key>SchemeUserState</key>
+ 	<dict>
++		<key>AppWidgetsExtension.xcscheme_^#shared#^_</key>
++		<dict>
++			<key>orderHint</key>
++			<integer>0</integer>
++		</dict>
+ 		<key>MyApp.xcscheme_^#shared#^_</key>
+ 		<dict>
+ 			<key>orderHint</key>
+ 			<integer>0</integer>
+ 		</dict>
++		<key>ascend-iOS.xcscheme_^#shared#^_</key>
++		<dict>
++			<key>orderHint</key>
++			<integer>1</integer>
++		</dict>
+ 	</dict>
+ </dict>
+ </plist>
+diff --git a/ascend-iOS/Components/TabBar/TabBarComponent.swift b/ascend-iOS/Components/TabBar/TabBarComponent.swift
+index 652a4bd..df20db7 100644
+--- a/ascend-iOS/Components/TabBar/TabBarComponent.swift
++++ b/ascend-iOS/Components/TabBar/TabBarComponent.swift
+@@ -1,5 +1,4 @@
+ import SwiftUI
+-import UIKit
+ 
+ enum TabItem: String, CaseIterable, Identifiable {
+     case home
+@@ -7,40 +6,57 @@ enum TabItem: String, CaseIterable, Identifiable {
+     case quests
+     case profile
+ 
+-    var id: String { rawValue }
++    var id: String {
++        rawValue
++    }
+ 
+-    var title: String { rawValue.capitalized }
++    var title: String {
++        rawValue.capitalized
++    }
+ 
+     var icon: String {
+         switch self {
+-        case .home: "house"
+-        case .skills: "brain.head.profile"
+-        case .quests: "checklist"
+-        case .profile: "person"
++        case .home:
++            "house"
++
++        case .skills:
++            "brain.head.profile"
++
++        case .quests:
++            "checklist"
++
++        case .profile:
++            "person"
+         }
+     }
+ }
+ 
+ struct TabBarComponent: UIViewRepresentable {
++
+     @Binding var selectedTab: TabItem
+ 
+-    func makeUIView(context: Context) -> TabBarNativeView {
++    func makeUIView(
++        context: Context
++    ) -> TabBarNativeView {
+         let view = TabBarNativeView(frame: .zero)
+-        let selection = $selectedTab
+ 
+         view.onSelection = { tab in
+-            selection.wrappedValue = tab
++            selectedTab = tab
+         }
++
+         view.select(selectedTab)
+ 
+         return view
+     }
+ 
+-    func updateUIView(_ uiView: TabBarNativeView, context: Context) {
+-        let selection = $selectedTab
++    func updateUIView(
++        _ uiView: TabBarNativeView,
++        context: Context
++    ) {
+         uiView.onSelection = { tab in
+-            selection.wrappedValue = tab
++            selectedTab = tab
+         }
++
+         uiView.select(selectedTab)
+     }
+ }
+diff --git a/ascend-iOS/ContentView.swift b/ascend-iOS/ContentView.swift
+index f018f78..bd2453e 100644
+--- a/ascend-iOS/ContentView.swift
++++ b/ascend-iOS/ContentView.swift
+@@ -1,17 +1,34 @@
+ import SwiftUI
+-import Playgrounds
+ 
+ struct ContentView: View {
++    @State private var selectedTab: TabItem = .home
++
+     var body: some View {
+-        Text("Hello, world!")
+-            .padding()
++        ZStack {
++            switch selectedTab {
++            case .home:
++                HomeView()
++
++            case .skills:
++                SkillsView()
++
++            case .quests:
++                QuestsView()
++
++            case .profile:
++                ProfileView()
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)
++        .safeAreaInset(edge: .bottom, spacing: 0) {
++            TabBarComponent(selectedTab: $selectedTab)
++                .frame(height: 64)
++                .padding(.horizontal, 21)
++                .padding(.bottom, -13)
++        }
+     }
+ }
+ 
+ #Preview {
+     ContentView()
+ }
+-
+-#Playground {
+-    _ = 1 + 2
+-}
+diff --git a/ascend-iOS/Views/HomeView.swift b/ascend-iOS/Views/HomeView.swift
+index e69de29..0f5a1b7 100644
+--- a/ascend-iOS/Views/HomeView.swift
++++ b/ascend-iOS/Views/HomeView.swift
+@@ -0,0 +1,7 @@
++import SwiftUI
++
++struct HomeView: View {
++    var body: some View {
++        Text("Skills")
++    }
++}
+diff --git a/ascend-iOS/Views/ProfileView.swift b/ascend-iOS/Views/ProfileView.swift
+index e69de29..fdcfa3e 100644
+--- a/ascend-iOS/Views/ProfileView.swift
++++ b/ascend-iOS/Views/ProfileView.swift
+@@ -0,0 +1,7 @@
++import SwiftUI
++
++struct ProfileView: View {
++    var body: some View {
++        /*@START_MENU_TOKEN@*//*@PLACEHOLDER=Hello, world!@*/Text("Hello, world!")/*@END_MENU_TOKEN@*/
++    }
++}
+diff --git a/ascend-iOS/Views/QuestsView.swift b/ascend-iOS/Views/QuestsView.swift
+index e69de29..aad8240 100644
+--- a/ascend-iOS/Views/QuestsView.swift
++++ b/ascend-iOS/Views/QuestsView.swift
+@@ -0,0 +1,19 @@
++import SwiftUI
++
++struct QuestsView: View {
++    @State private var searchText = ""
++    
++    var body: some View {
++        NavigationStack {
++            Color.clear
++                .searchable(text: $searchText, prompt: "Search quests")
++                .searchToolbarBehavior(.minimize)
++                .toolbar {
++                    DefaultToolbarItem(
++                        kind: .search,
++                        placement: .topBarTrailing
++                    )
++                }
++        }
++    }
++}
+diff --git a/ascend-iOS/Views/SkillsView.swift b/ascend-iOS/Views/SkillsView.swift
+index e69de29..a0ebd5e 100644
+--- a/ascend-iOS/Views/SkillsView.swift
++++ b/ascend-iOS/Views/SkillsView.swift
+@@ -0,0 +1,23 @@
++import SwiftUI
++
++struct SkillsView: View {
++    @State private var searchText = ""
++    
++    
++    var body: some View {
++        NavigationStack {
++            Color.clear
++                .searchable(
++                    text: $searchText,
++                    prompt: "Search skills"
++                )
++                .searchToolbarBehavior(.minimize)
++                .toolbar {
++                    DefaultToolbarItem(
++                        kind: .search,
++                        placement: .topBarTrailing
++                    )
++                }
++        }
++    }
++}
