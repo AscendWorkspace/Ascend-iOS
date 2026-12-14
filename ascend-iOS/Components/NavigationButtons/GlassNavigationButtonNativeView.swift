@@ -12,6 +12,99 @@ private enum NavigationButtonMetrics {
 
 final class GlassNavigationButtonNativeView: UIView {
     private let glass = GlassBackgroundView(frame: .zero)
+    private var transitionPlatterDetached = false
+    private var previousPulseTrigger: Bool?
+    private var scalePulse: ScreenNavigationScalePulse?
+    private static let scalePulseKey = "navigation.inPlaceScalePulse"
+
+    private func stopScalePulse() {
+        scalePulse = nil
+        glass.layer.removeAnimation(forKey: Self.scalePulseKey)
+    }
+
+    /// Use the same two-axis pulse as a matched screen-transition platter.
+    /// Animate only the live glass subtree, not the SwiftUI layout or hit targets.
+    private func playScalePulse(size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let layer = glass.layer
+        let now = CACurrentMediaTime()
+        let oldAnimation = layer.animation(forKey: Self.scalePulseKey)
+        let current: (scale: CGSize, velocity: CGSize)
+        if let scalePulse, let oldAnimation {
+            // beginTime is resolved by Core Animation at the first commit.
+            let elapsed = oldAnimation.beginTime > 0
+                ? max(0, layer.convertTime(now, from: nil) - oldAnimation.beginTime)
+                : 0
+            current = scalePulse.state(at: elapsed)
+        } else {
+            current = (CGSize(width: 1, height: 1), .zero)
+        }
+        let next = ScreenNavigationScalePulse(size: size,
+                                             initialScale: current.scale,
+                                             initialVelocity: current.velocity)
+        let times = next.sampleTimes
+        let animation = CAKeyframeAnimation(keyPath: "transform")
+        animation.values = times.map { time in
+            let scale = next.state(at: time).scale
+            return NSValue(caTransform3D: CATransform3DMakeScale(scale.width, scale.height, 1))
+        }
+        animation.keyTimes = times.map { NSNumber(value: $0 / next.duration) }
+        animation.duration = next.duration
+        animation.calculationMode = .linear
+        animation.fillMode = .backwards
+        // A fresh pulse starts at the commit, so both sides share its origin.
+        // A reversal already on screen continues from its current phase.
+        if let oldAnimation, oldAnimation.beginTime > 0 {
+            animation.beginTime = layer.convertTime(now, from: nil)
+        }
+        scalePulse = next
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.add(animation, forKey: Self.scalePulseKey)
+        CATransaction.commit()
+    }
+
+    /// Keep the representable and its intrinsic size in SwiftUI's layout,
+    /// but physically detach the native glass while the flight draws it.
+    /// A layer opacity of zero is not a reliable visibility gate for UIGlassEffect.
+    func setTransitionPlatterDetached(_ detached: Bool) {
+        guard transitionPlatterDetached != detached else { return }
+        transitionPlatterDetached = detached
+        UIView.performWithoutAnimation {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if detached {
+                stopScalePulse()
+                glass.removeFromSuperview()
+            } else {
+                glass.frame = bounds
+                addSubview(glass)
+                setNeedsLayout()
+                layoutIfNeeded()
+            }
+            CATransaction.commit()
+        }
+    }
+
+    /// A flight owns its glass separately. Never install a CAFilter on the
+    /// UIVisualEffectView's managed content layer; only filter this plain host.
+    static func makeTransitionItemsView(
+        item: GlassNavigationButtonItem,
+        tint: GlassNavigationButtonTint,
+        size: CGSize
+    ) -> UIView {
+        let host = UIView(frame: CGRect(origin: .zero, size: size))
+        host.isUserInteractionEnabled = false
+        host.accessibilityElementsHidden = true
+        let button = NavigationActionButton(frame: host.bounds)
+        button.update(item: item, tint: tint, isEnabled: item.isEnabled,
+                      reduceMotion: true, animated: false)
+        host.addSubview(button)
+        button.setNeedsLayout()
+        button.layoutIfNeeded()
+        return host
+    }
+
     private var buttons: [String: NavigationActionButton] = [:]
     private var orderedButtons: [NavigationActionButton] = []
     private var isRightToLeft = false
@@ -34,8 +127,16 @@ final class GlassNavigationButtonNativeView: UIView {
         isDark: Bool,
         isEnabled: Bool,
         reduceMotion: Bool,
-        isRightToLeft: Bool
+        isRightToLeft: Bool,
+        pulseTrigger: Bool? = nil,
+        animated: Bool = false
     ) {
+        let shouldPulse = previousPulseTrigger != nil && pulseTrigger != nil
+            && previousPulseTrigger != pulseTrigger
+        previousPulseTrigger = pulseTrigger
+        if reduceMotion || pulseTrigger == nil || transitionPlatterDetached {
+            stopScalePulse()
+        }
         self.isRightToLeft = isRightToLeft
         overrideUserInterfaceStyle = isDark ? .dark : .light
 
@@ -58,7 +159,8 @@ final class GlassNavigationButtonNativeView: UIView {
                 item: item,
                 tint: tint,
                 isEnabled: isEnabled && item.isEnabled,
-                reduceMotion: reduceMotion
+                reduceMotion: reduceMotion,
+                animated: animated && !transitionPlatterDetached
             )
             return button
         }
@@ -67,7 +169,8 @@ final class GlassNavigationButtonNativeView: UIView {
         glass.update(
             material: tint.material(clear: clear),
             isDark: isDark,
-            isInteractive: hasEnabledAction && !reduceMotion
+            isInteractive: hasEnabledAction && !reduceMotion,
+            animated: animated && !transitionPlatterDetached
         )
         glass.isHidden = orderedButtons.isEmpty
         accessibilityElements = orderedButtons.map { $0 as Any }
@@ -81,6 +184,9 @@ final class GlassNavigationButtonNativeView: UIView {
             invalidateIntrinsicContentSize()
         }
         setNeedsLayout()
+        if shouldPulse, !reduceMotion, !transitionPlatterDetached, window != nil {
+            playScalePulse(size: size)
+        }
     }
 
     override var intrinsicContentSize: CGSize {
@@ -135,46 +241,61 @@ private final class NavigationActionButton: UIButton {
         item: GlassNavigationButtonItem,
         tint: GlassNavigationButtonTint,
         isEnabled: Bool,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        animated: Bool
     ) {
         action = item.action
         let motionChanged = self.reduceMotion != reduceMotion
         self.reduceMotion = reduceMotion
 
-        if content != item.content {
-            content = item.content
-            switch item.content {
-            case let .icon(name):
-                glyph.image = UIImage(
-                    systemName: name,
-                    withConfiguration: UIImage.SymbolConfiguration(
-                        pointSize: NavigationButtonMetrics.iconSize,
-                        weight: .medium
-                    )
-                )?.withRenderingMode(.alwaysTemplate)
-                glyph.isHidden = false
-                textLabel.isHidden = true
-                textLabel.text = nil
-            case let .text(title, bold):
-                textLabel.font = .systemFont(
-                    ofSize: NavigationButtonMetrics.textSize,
-                    weight: bold ? .bold : .medium
-                )
-                textLabel.text = title
-                textLabel.isHidden = false
-                glyph.isHidden = true
-                glyph.image = nil
-            }
-            invalidateIntrinsicContentSize()
-            setNeedsLayout()
-        }
-
+        let contentChanged = content != item.content
+        let shouldTransition = animated && content != nil && contentChanged
         self.isEnabled = isEnabled
-        glyph.tintColor = tint.foregroundColor
-        // Telegram dims disabled text while retaining the icon's normal tint.
-        textLabel.textColor = isEnabled
-            ? tint.foregroundColor
-            : tint.foregroundColor.withAlphaComponent(0.5)
+
+        let updateContent = {
+            if contentChanged {
+                self.content = item.content
+                switch item.content {
+                case let .icon(name):
+                    self.glyph.image = UIImage(
+                        systemName: name,
+                        withConfiguration: UIImage.SymbolConfiguration(
+                            pointSize: NavigationButtonMetrics.iconSize,
+                            weight: .medium
+                        )
+                    )?.withRenderingMode(.alwaysTemplate)
+                    self.glyph.isHidden = false
+                    self.textLabel.isHidden = true
+                    self.textLabel.text = nil
+                case let .text(title, bold):
+                    self.textLabel.font = .systemFont(
+                        ofSize: NavigationButtonMetrics.textSize,
+                        weight: bold ? .bold : .medium
+                    )
+                    self.textLabel.text = title
+                    self.textLabel.isHidden = false
+                    self.glyph.isHidden = true
+                    self.glyph.image = nil
+                }
+                self.invalidateIntrinsicContentSize()
+                self.setNeedsLayout()
+            }
+            self.glyph.tintColor = tint.foregroundColor
+            // Telegram dims disabled text while retaining the icon's normal tint.
+            self.textLabel.textColor = isEnabled
+                ? tint.foregroundColor
+                : tint.foregroundColor.withAlphaComponent(0.5)
+        }
+        if shouldTransition {
+            UIView.transition(
+                with: labelContainer,
+                duration: 0.2,
+                options: [.transitionCrossDissolve, .beginFromCurrentState, .allowUserInteraction],
+                animations: updateContent
+            )
+        } else {
+            updateContent()
+        }
         accessibilityLabel = item.accessibilityLabel
         accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
         if !isEnabled || motionChanged {

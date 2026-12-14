@@ -7,6 +7,8 @@ import Observation
 final class TabSwipeController {
 
     private var swipeOrigin: TabItem?
+    // Retain the last participating neighbor during the settle (even on cancel).
+    private var swipeNeighbor: TabItem?
     private var swipeOffset: CGFloat = 0
     private(set) var isSettling = false
     private(set) var swipeGeneration = 0
@@ -17,6 +19,12 @@ final class TabSwipeController {
 
     private func index(of tab: TabItem) -> Int {
         TabItem.allCases.firstIndex(of: tab) ?? 0
+    }
+
+    /// Keep a page's native navigation chrome alive only while it can be seen.
+    /// A cancelled settle still draws the neighbor until resetSwipe completes.
+    func isPageParticipating(_ tab: TabItem, selectedTab: TabItem) -> Bool {
+        tab == selectedTab || tab == swipeOrigin || tab == swipeNeighbor
     }
 
     func pageBaseOffset(_ tab: TabItem, width: CGFloat) -> CGFloat {
@@ -107,6 +115,10 @@ final class TabSwipeController {
         let lower = current < TabItem.allCases.count - 1 ? -width : 0
         let upper = current > 0 ? width : 0
         swipeOffset = min(upper, max(lower, swipeStartOffset + translation))
+        let neighborIndex = current + (swipeOffset > 0 ? -1 : 1)
+        let tabs = TabItem.allCases
+        swipeNeighbor = swipeOffset != 0 && tabs.indices.contains(neighborIndex)
+            ? tabs[neighborIndex] : nil
     }
 
     private func finishSwipe(
@@ -165,6 +177,7 @@ final class TabSwipeController {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             swipeOrigin = nil
+            swipeNeighbor = nil
             swipeOffset = 0
             swipeStartOffset = 0
             isSettling = false

@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+/// Capsule roles are stable across screens. Equal-frame, equal-material pairs
+/// can keep one glass surface while their foreground items exchange.
+enum ScreenNavigationCapsuleRole: Hashable, Sendable {
+    case leading
+    case trailing
+}
+
 enum GlassNavigationButtonTint: Equatable {
     case standard
     case accent
@@ -68,6 +75,7 @@ struct GlassNavigationButton: View {
     let item: GlassNavigationButtonItem
     var tint: GlassNavigationButtonTint = .standard
     var clear = false
+    var capsuleRole: ScreenNavigationCapsuleRole?
 
     init(
         systemImage: String,
@@ -75,6 +83,7 @@ struct GlassNavigationButton: View {
         tint: GlassNavigationButtonTint = .standard,
         clear: Bool = false,
         isEnabled: Bool = true,
+        capsuleRole: ScreenNavigationCapsuleRole? = nil,
         action: @escaping () -> Void
     ) {
         item = GlassNavigationButtonItem(
@@ -86,6 +95,7 @@ struct GlassNavigationButton: View {
         )
         self.tint = tint
         self.clear = clear
+        self.capsuleRole = capsuleRole
     }
 
     init(
@@ -94,6 +104,7 @@ struct GlassNavigationButton: View {
         tint: GlassNavigationButtonTint = .standard,
         clear: Bool = false,
         isEnabled: Bool = true,
+        capsuleRole: ScreenNavigationCapsuleRole? = nil,
         action: @escaping () -> Void
     ) {
         item = GlassNavigationButtonItem(
@@ -105,10 +116,13 @@ struct GlassNavigationButton: View {
         )
         self.tint = tint
         self.clear = clear
+        self.capsuleRole = capsuleRole
     }
 
     var body: some View {
-        GlassNavigationButtonGroup(items: [item], tint: tint, clear: clear)
+        GlassNavigationButtonGroup(
+            items: [item], tint: tint, clear: clear, capsuleRole: capsuleRole
+        )
     }
 }
 
@@ -117,10 +131,22 @@ struct GlassNavigationButtonGroup: View {
     let items: [GlassNavigationButtonItem]
     var tint: GlassNavigationButtonTint = .standard
     var clear = false
+    var animatesContentChanges = false
+    // Explicit mode changes pulse every capsule in the row, independently
+    // of SwiftUI transaction propagation or item identity.
+    var pulseTrigger: Bool? = nil
+    var capsuleRole: ScreenNavigationCapsuleRole? = nil
 
     var body: some View {
-        GlassNavigationButtonRepresentable(items: items, tint: tint, clear: clear)
-            .fixedSize(horizontal: true, vertical: true)
+        GlassNavigationButtonRepresentable(
+            items: items,
+            tint: tint,
+            clear: clear,
+            animatesContentChanges: animatesContentChanges,
+            pulseTrigger: pulseTrigger,
+            capsuleRole: capsuleRole
+        )
+        .fixedSize(horizontal: true, vertical: true)
     }
 }
 
@@ -128,11 +154,15 @@ private struct GlassNavigationButtonRepresentable: UIViewRepresentable {
     let items: [GlassNavigationButtonItem]
     let tint: GlassNavigationButtonTint
     let clear: Bool
+    let animatesContentChanges: Bool
+    let pulseTrigger: Bool?
+    let capsuleRole: ScreenNavigationCapsuleRole?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.screenNavigationBarRegistry) private var screenNavigationBarRegistry
 
     func makeUIView(context: Context) -> GlassNavigationButtonNativeView {
         let view = GlassNavigationButtonNativeView(frame: .zero)
@@ -148,8 +178,18 @@ private struct GlassNavigationButtonRepresentable: UIViewRepresentable {
             isDark: colorScheme == .dark,
             isEnabled: isEnabled,
             reduceMotion: reduceMotion,
-            isRightToLeft: layoutDirection == .rightToLeft
+            isRightToLeft: layoutDirection == .rightToLeft,
+            pulseTrigger: pulseTrigger,
+            animated: animatesContentChanges && !reduceMotion
+                && !context.transaction.disablesAnimations
+                && context.transaction.animation != nil
         )
+        if let role = capsuleRole {
+            screenNavigationBarRegistry?.register(
+                role: role, view: uiView, items: items, tint: tint, clear: clear,
+                isDark: colorScheme == .dark, isRightToLeft: layoutDirection == .rightToLeft
+            )
+        }
     }
 
     func sizeThatFits(
