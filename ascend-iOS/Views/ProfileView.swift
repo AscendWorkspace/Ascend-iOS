@@ -6,22 +6,27 @@ struct ProfileView: View {
     private var tabBarController
 
     var body: some View {
-        VStack {
-            Button {
-                tabBarController.setTabBarHidden(
-                    !tabBarController.isTabBarHidden,
-                    for: .profile
-                )
-            } label: {
-                Text(
-                    tabBarController.isTabBarHidden
-                        ? "Show Tab Bar"
-                        : "Hide Tab Bar"
-                )
+        GeometryReader { geometry in
+            TabScrollView(tab: .profile) {
+                VStack {
+                    Button {
+                        tabBarController.setTabBarHidden(
+                            !tabBarController.isTabBarHidden,
+                            for: .profile
+                        )
+                    } label: {
+                        Text(
+                            tabBarController.isTabBarHidden
+                                ? "Show Tab Bar"
+                                : "Hide Tab Bar"
+                        )
+                    }
+                    .buttonStyle(.glassProminent)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: geometry.size.height)
             }
-            .buttonStyle(.glassProminent)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
