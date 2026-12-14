@@ -1,213 +1,6 @@
 import UIKit
 import QuartzCore
 
-// MARK: - Resting Selection Material
-
-private final class TabBarRestingMaterialView: UIVisualEffectView {
-
-    private var appliedDarkMode: Bool?
-    private weak var appliedBackdrop: CALayer?
-
-    private let backdropGroupName =
-        "TabBarRestingMaterial-\(UUID().uuidString)"
-
-    static let fallbackColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor.black.withAlphaComponent(0.20)
-            : UIColor.black.withAlphaComponent(0.12)
-    }
-
-    init() {
-        super.init(effect: UIBlurEffect(style: .light))
-
-        clipsToBounds = true
-        isUserInteractionEnabled = false
-
-        hideSystemTint()
-
-        registerForTraitChanges(
-            [UITraitUserInterfaceStyle.self]
-        ) { (view: TabBarRestingMaterialView, _: UITraitCollection) in
-            view.appliedDarkMode = nil
-            view.setNeedsLayout()
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-
-        appliedDarkMode = nil
-        appliedBackdrop = nil
-
-        setNeedsLayout()
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-
-        updateMaterial()
-    }
-
-    // MARK: - Color Matrix
-
-    private static func colorMatrix(
-        isDark: Bool
-    ) -> [Float32] {
-        if isDark {
-            return [
-                 1.1298, -0.2361, -0.0237, 0, -0.07,
-                -0.0701,  0.9640, -0.0238, 0, -0.07,
-                -0.0702, -0.2360,  1.1762, 0, -0.07,
-                 0,       0,       0,      1,  0
-            ]
-        } else {
-            return [
-                 1.1851, -0.0502, -0.0050, 0, -0.20,
-                -0.0149,  1.1499, -0.0051, 0, -0.20,
-                -0.0149, -0.0500,  1.1949, 0, -0.20,
-                 0,       0,       0,      1,  0
-            ]
-        }
-    }
-
-    // MARK: - Backdrop
-
-    private func hideSystemTint() {
-        for subview in subviews {
-            guard subview !== contentView else {
-                continue
-            }
-
-            let className = NSStringFromClass(
-                type(of: subview)
-            )
-
-            if className.contains("VisualEffectSubview") {
-                subview.isHidden = true
-            }
-        }
-    }
-
-    private func updateMaterial() {
-        let isDark =
-            traitCollection.userInterfaceStyle == .dark
-
-        hideSystemTint()
-
-        guard
-            let backdrop = layer.sublayers?.first,
-            backdrop.filters != nil
-        else {
-            contentView.backgroundColor =
-                Self.fallbackColor
-
-            return
-        }
-
-        if appliedDarkMode == isDark,
-           appliedBackdrop === backdrop {
-            return
-        }
-
-        guard
-            let blurFilter = makeFilter("gaussianBlur"),
-            let colorFilter = makeFilter("colorMatrix")
-        else {
-            contentView.backgroundColor =
-                Self.fallbackColor
-
-            return
-        }
-
-        let matrix = Self.colorMatrix(isDark: isDark)
-
-        let matrixValue = matrix.withUnsafeBytes { bytes in
-            NSValue(
-                bytes: bytes.baseAddress!,
-                objCType: "{CAColorMatrix=ffffffffffffffffffff}"
-            )
-        }
-
-        blurFilter.setValue(
-            NSNumber(value: 2.0),
-            forKey: "inputRadius"
-        )
-
-        blurFilter.setValue(
-            NSNumber(value: true),
-            forKey: "inputNormalizeEdges"
-        )
-
-        colorFilter.setValue(
-            matrixValue,
-            forKey: "inputColorMatrix"
-        )
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-
-        backdrop.backgroundColor = nil
-        backdrop.isOpaque = false
-
-        backdrop.filters = [
-            blurFilter,
-            colorFilter
-        ]
-
-        if backdrop.responds(
-            to: NSSelectorFromString("setScale:")
-        ) {
-            backdrop.setValue(
-                NSNumber(value: 0.25),
-                forKey: "scale"
-            )
-        }
-
-        if backdrop.responds(
-            to: NSSelectorFromString("setGroupName:")
-        ) {
-            backdrop.setValue(
-                backdropGroupName,
-                forKey: "groupName"
-            )
-        }
-
-        contentView.backgroundColor = nil
-
-        CATransaction.commit()
-
-        appliedDarkMode = isDark
-        appliedBackdrop = backdrop
-    }
-
-    private func makeFilter(
-        _ name: String
-    ) -> NSObject? {
-        guard let filterClass = NSClassFromString("CAFilter")
-                as AnyObject as? NSObjectProtocol
-        else {
-            return nil
-        }
-
-        let selector = NSSelectorFromString(
-            "filterWithType:"
-        )
-
-        guard filterClass.responds(to: selector) else {
-            return nil
-        }
-
-        return filterClass.perform(
-            selector,
-            with: name
-        )?.takeUnretainedValue() as? NSObject
-    }
-}
-
 // MARK: - Tab Bar
 
 final class TabBarNativeView: UIView {
@@ -222,9 +15,6 @@ final class TabBarNativeView: UIView {
     private let movementDuration: TimeInterval = 0.4
     private let liftDuration: TimeInterval = 0.25
     private let minimumLiftDuration: TimeInterval = 0.22
-
-    private let flexResponse: CGFloat = 0.48
-    private let flexDamping: CGFloat = 0.82
 
     // MARK: - Glass
 
@@ -275,6 +65,7 @@ final class TabBarNativeView: UIView {
 
     private var isTracking = false
     private var isLifted = false
+    private var reduceMotion = false
 
     private var initialTouchX: CGFloat = 0
     private var initialLensCenter: CGFloat = 0
@@ -287,40 +78,7 @@ final class TabBarNativeView: UIView {
 
     var onSelection: ((TabItem) -> Void)?
 
-    // MARK: - Motion State
-
-    private struct MotionSample {
-        var position: CGFloat
-        var velocity: CGFloat
-
-        var scaleX: CGFloat
-        var scaleY: CGFloat
-        var drift: CGFloat
-
-        var flexVelocity: CGFloat
-        var deformation: CGFloat
-    }
-
-    private struct MotionPlan {
-        let startTime: CFTimeInterval
-        let interval: TimeInterval
-        let samples: [MotionSample]
-
-        func sample(
-            at time: CFTimeInterval
-        ) -> MotionSample {
-            let elapsed = max(0, time - startTime)
-
-            let index = min(
-                Int(elapsed / interval),
-                samples.count - 1
-            )
-
-            return samples[index]
-        }
-    }
-
-    private var motionPlan: MotionPlan?
+    private let motionController = LiquidLensMotionController()
 
     // MARK: - Geometry
 
@@ -601,6 +359,36 @@ final class TabBarNativeView: UIView {
         )
     }
 
+    // MARK: - Accessibility Geometry
+
+    func frameForTab(_ tab: TabItem) -> CGRect? {
+        guard let index = tabs.firstIndex(of: tab),
+              normalContent.arrangedSubviews.indices.contains(index) else {
+            return nil
+        }
+        let item = normalContent.arrangedSubviews[index]
+        guard !item.bounds.isEmpty else { return nil }
+        return convert(item.bounds, from: item)
+    }
+
+    // MARK: - Reduce Motion
+
+    func setReduceMotion(_ enabled: Bool) {
+        guard reduceMotion != enabled else { return }
+        reduceMotion = enabled
+        guard enabled else { return }
+
+        // This runs only when the accessibility setting changes, not when
+        // the scene activates. Leave ordinary lens animations untouched.
+        if isLifted {
+            setLifted(false)
+        }
+        let currentTarget = isTracking
+            ? (lens?.layer.position.x ?? fallbackSelection.center.x)
+            : centerForIndex(selectedIndex)
+        moveLens(to: currentTarget, duration: 0, flexEnabled: false)
+    }
+
     // MARK: - External Selection
 
     func select(_ tab: TabItem) {
@@ -624,6 +412,7 @@ final class TabBarNativeView: UIView {
     // MARK: - Lift
 
     private func setLifted(_ lifted: Bool) {
+        guard !lifted || !reduceMotion else { return }
         guard isLifted != lifted else {
             return
         }
@@ -632,39 +421,41 @@ final class TabBarNativeView: UIView {
 
         lensController.setLifted(
             lifted,
-            animated: true
+            animated: !reduceMotion
         )
 
         setLensSize(
             lifted: lifted,
-            animated: true
+            animated: !reduceMotion
         )
 
         let contentScale: CGFloat = lifted ? 1.15 : 1
 
-        UIView.animate(
-            withDuration: movementDuration,
-            delay: 0,
-            options: [
-                .allowUserInteraction,
-                .beginFromCurrentState,
-                .curveEaseInOut
-            ],
-            animations: {
-                self.restingBackground.alpha =
-                    lifted ? 0 : 1
+        let updates = {
+            self.restingBackground.alpha = lifted ? 0 : 1
 
-                for container in self.selectedContent
-                    .arrangedSubviews {
-
-                    container.subviews.first?.transform =
-                        CGAffineTransform(
-                            scaleX: contentScale,
-                            y: contentScale
-                        )
-                }
+            for container in self.selectedContent.arrangedSubviews {
+                container.subviews.first?.transform = CGAffineTransform(
+                    scaleX: contentScale,
+                    y: contentScale
+                )
             }
-        )
+        }
+
+        if reduceMotion {
+            UIView.performWithoutAnimation(updates)
+        } else {
+            UIView.animate(
+                withDuration: movementDuration,
+                delay: 0,
+                options: [
+                    .allowUserInteraction,
+                    .beginFromCurrentState,
+                    .curveEaseInOut
+                ],
+                animations: updates
+            )
+        }
     }
 
     private func setLensSize(
@@ -717,215 +508,6 @@ final class TabBarNativeView: UIView {
         }
     }
 
-    // MARK: - Motion Curve
-
-    private func movementProgress(
-        _ fraction: CGFloat
-    ) -> CGFloat {
-        let fraction = min(max(fraction, 0), 1)
-
-        func bezier(
-            _ t: CGFloat,
-            _ a: CGFloat,
-            _ b: CGFloat
-        ) -> CGFloat {
-            let u = 1 - t
-
-            return 3 * u * u * t * a
-                + 3 * u * t * t * b
-                + t * t * t
-        }
-
-        var lower: CGFloat = 0
-        var upper: CGFloat = 1
-
-        for _ in 0..<20 {
-            let middle = (lower + upper) / 2
-
-            let x = bezier(
-                middle,
-                0.380,
-                0.125
-            )
-
-            if x < fraction {
-                lower = middle
-            } else {
-                upper = middle
-            }
-        }
-
-        return bezier(
-            (lower + upper) / 2,
-            0.700,
-            1.000
-        )
-    }
-
-    // MARK: - Motion Planning
-
-    private func makeMotionPlan(
-        from initial: MotionSample,
-        to target: CGFloat,
-        duration: TimeInterval,
-        flexEnabled: Bool,
-        startTime: CFTimeInterval
-    ) -> MotionPlan {
-        let interval: TimeInterval = 1.0 / 120.0
-
-        let totalDuration =
-            duration + (flexEnabled ? 0.65 : 0)
-
-        let frameCount = max(
-            2,
-            Int(ceil(totalDuration / interval))
-        )
-
-        let dt = CGFloat(interval)
-
-        let omega = 2 * CGFloat.pi / flexResponse
-        let stiffness = omega * omega
-        let friction = 2 * flexDamping * omega
-
-        var deformation = initial.deformation
-        var flexVelocity = initial.flexVelocity
-
-        var previousPosition = initial.position
-        var filteredVelocity = initial.velocity
-
-        var filteredAcceleration: CGFloat = 0
-
-        var previousDrift = initial.drift
-
-        var samples: [MotionSample] = [initial]
-
-        let distance = target - initial.position
-
-        let startingCurveVelocity =
-            distance * (0.700 / 0.380)
-            / CGFloat(max(duration, 0.001))
-
-        let carriedVelocity =
-            initial.velocity - startingCurveVelocity
-
-        for frame in 1...frameCount {
-            let time = Double(frame) * interval
-
-            let fraction = CGFloat(
-                min(time / max(duration, 0.001), 1)
-            )
-
-            let progress = movementProgress(fraction)
-
-            let remaining = 1 - fraction
-
-            let momentum =
-                carriedVelocity
-                * CGFloat(time)
-                * remaining
-                * remaining
-                * exp(-4 * fraction)
-
-            let currentPosition =
-                initial.position
-                + distance * progress
-                + momentum
-
-            let rawVelocity =
-                (currentPosition - previousPosition) / dt
-
-            let oldVelocity = filteredVelocity
-
-            filteredVelocity +=
-                (rawVelocity - filteredVelocity) * 0.3
-
-            let acceleration =
-                (abs(filteredVelocity) - abs(oldVelocity))
-                / dt
-
-            filteredAcceleration +=
-                (acceleration - filteredAcceleration) * 0.3
-
-            let targetDeformation: CGFloat
-
-            if flexEnabled && time <= duration {
-                targetDeformation = min(
-                    max(filteredAcceleration / 2250, -1),
-                    1
-                )
-            } else {
-                targetDeformation = 0
-            }
-
-            let force =
-                stiffness * (
-                    targetDeformation - deformation
-                )
-                - friction * flexVelocity
-
-            flexVelocity += force * dt
-            deformation += flexVelocity * dt
-
-            let scaleX: CGFloat
-
-            if deformation >= 0 {
-                scaleX = 1 + deformation * 0.15
-            } else {
-                scaleX = 1 + deformation * 0.20
-            }
-
-            let scaleY =
-                1 - deformation * 0.20
-
-            let direction: CGFloat
-
-            if abs(filteredVelocity) < 1 {
-                direction = 0
-            } else {
-                direction = filteredVelocity > 0 ? 1 : -1
-            }
-
-            let targetDrift =
-                -(scaleX - 1)
-                * liftedSize.width
-                * 0.5
-                * direction
-
-            previousDrift +=
-                (targetDrift - previousDrift) * 0.18
-
-            samples.append(
-                MotionSample(
-                    position: currentPosition,
-                    velocity: filteredVelocity,
-                    scaleX: scaleX,
-                    scaleY: scaleY,
-                    drift: previousDrift,
-                    flexVelocity: flexVelocity,
-                    deformation: deformation
-                )
-            )
-
-            previousPosition = currentPosition
-        }
-
-        samples[samples.count - 1] = MotionSample(
-            position: target,
-            velocity: 0,
-            scaleX: 1,
-            scaleY: 1,
-            drift: 0,
-            flexVelocity: 0,
-            deformation: 0
-        )
-
-        return MotionPlan(
-            startTime: startTime,
-            interval: interval,
-            samples: samples
-        )
-    }
-
     // MARK: - Lens Movement
 
     private func moveLens(
@@ -937,6 +519,7 @@ final class TabBarNativeView: UIView {
             return
         }
 
+        let duration = reduceMotion ? 0 : duration
         let target = clampPosition(x)
 
         guard let lens else {
@@ -952,146 +535,14 @@ final class TabBarNativeView: UIView {
             y: contentContainer.bounds.midY
         )
 
-        let layers = [
-            lens.layer,
-            punchoutView.layer
-        ]
-
-        if duration <= 0 {
-            motionPlan = nil
-
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-
-            for layer in layers {
-                layer.removeAnimation(
-                    forKey: "lensPosition"
-                )
-
-                layer.removeAnimation(
-                    forKey: "lensFlex"
-                )
-
-                layer.position = center
-                layer.transform = CATransform3DIdentity
-            }
-
-            CATransaction.commit()
-
-            return
-        }
-
-        let now = CACurrentMediaTime()
-
-        let presentation =
-            lens.layer.presentation() ?? lens.layer
-
-        let initial = motionPlan?.sample(at: now)
-            ?? MotionSample(
-                position: presentation.position.x,
-                velocity: 0,
-                scaleX: 1,
-                scaleY: 1,
-                drift: 0,
-                flexVelocity: 0,
-                deformation: 0
-            )
-
-        let plan = makeMotionPlan(
-            from: initial,
-            to: target,
+        motionController.move(
+            lensLayer: lens.layer,
+            punchoutLayer: punchoutView.layer,
+            to: center,
             duration: duration,
             flexEnabled: flexEnabled,
-            startTime: now
+            liftedWidth: liftedSize.width
         )
-
-        motionPlan = plan
-
-        let animationDuration =
-            Double(plan.samples.count - 1)
-            * plan.interval
-
-        let positions: [NSValue] = plan.samples.map {
-            sample in
-
-            NSValue(
-                cgPoint: CGPoint(
-                    x: sample.position,
-                    y: center.y
-                )
-            )
-        }
-
-        let transforms: [NSValue] = plan.samples.map {
-            sample in
-
-            var transform = CATransform3DMakeScale(
-                sample.scaleX,
-                sample.scaleY,
-                1
-            )
-
-            transform.m41 = sample.drift
-
-            return NSValue(
-                caTransform3D: transform
-            )
-        }
-
-        let keyTimes: [NSNumber] = plan.samples.indices.map {
-            index in
-
-            NSNumber(
-                value: Double(index)
-                    / Double(plan.samples.count - 1)
-            )
-        }
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-
-        for layer in layers {
-            layer.position = center
-            layer.transform = CATransform3DIdentity
-
-            let positionAnimation = CAKeyframeAnimation(
-                keyPath: "position"
-            )
-
-            positionAnimation.values = positions
-            positionAnimation.keyTimes = keyTimes
-            positionAnimation.duration = animationDuration
-
-            positionAnimation.calculationMode = .linear
-
-            positionAnimation.beginTime =
-                layer.convertTime(now, from: nil)
-
-            let flexAnimation = CAKeyframeAnimation(
-                keyPath: "transform"
-            )
-
-            flexAnimation.values = transforms
-            flexAnimation.keyTimes = keyTimes
-            flexAnimation.duration = animationDuration
-
-            flexAnimation.calculationMode = .linear
-
-            flexAnimation.beginTime =
-                layer.convertTime(now, from: nil)
-
-            layer.add(
-                positionAnimation,
-                forKey: "lensPosition"
-            )
-
-            layer.add(
-                flexAnimation,
-                forKey: "lensFlex"
-            )
-        }
-
-        CATransaction.commit()
     }
 
     // MARK: - Gesture
@@ -1190,6 +641,11 @@ final class TabBarNativeView: UIView {
             flexEnabled: true
         )
 
+        if reduceMotion {
+            setLifted(false)
+            return
+        }
+
         let elapsed =
             CACurrentMediaTime() - liftTimestamp
 
@@ -1240,7 +696,7 @@ final class TabBarNativeView: UIView {
                 animations: updates
             )
         } else {
-            updates()
+            UIView.performWithoutAnimation(updates)
         }
     }
 

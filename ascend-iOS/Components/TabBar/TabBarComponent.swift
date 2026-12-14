@@ -34,6 +34,12 @@ enum TabItem: String, CaseIterable, Identifiable {
 struct TabBarComponent: UIViewRepresentable {
 
     @Binding var selectedTab: TabItem
+    var isHidden = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeCoordinator() -> TabBarAccessibility {
+        TabBarAccessibility()
+    }
 
     func makeUIView(
         context: Context
@@ -44,7 +50,13 @@ struct TabBarComponent: UIViewRepresentable {
             selectedTab = tab
         }
 
+        view.setReduceMotion(reduceMotion)
         view.select(selectedTab)
+        context.coordinator.update(
+            view: view,
+            selectedTab: selectedTab,
+            isHidden: isHidden
+        )
 
         return view
     }
@@ -57,7 +69,13 @@ struct TabBarComponent: UIViewRepresentable {
             selectedTab = tab
         }
 
+        uiView.setReduceMotion(reduceMotion)
         uiView.select(selectedTab)
+        context.coordinator.update(
+            view: uiView,
+            selectedTab: selectedTab,
+            isHidden: isHidden
+        )
     }
 }
 

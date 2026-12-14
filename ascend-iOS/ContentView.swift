@@ -3,13 +3,15 @@ import SwiftUI
 struct ContentView: View {
 
     @State private var controller = TabBarController()
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var swipeController = TabSwipeController()
 
     private let tabBarHeight: CGFloat = 64
     private let tabBarSideInset: CGFloat = 21
 
     var body: some View {
-        @Bindable var controller = controller
-
         GeometryReader { geometry in
             let safeBottom = geometry.safeAreaInsets.bottom
 
@@ -30,11 +32,9 @@ struct ContentView: View {
                             maxWidth: .infinity,
                             maxHeight: .infinity
                         )
-                        .opacity(
-                            controller.selectedTab == tab ? 1 : 0
-                        )
+                        .offset(x: swipeController.pageBaseOffset(tab, width: geometry.size.width))
                         .allowsHitTesting(
-                            controller.selectedTab == tab
+                            controller.selectedTab == tab && !swipeController.isSettling
                         )
                         .accessibilityHidden(
                             controller.selectedTab != tab
@@ -45,6 +45,38 @@ struct ContentView: View {
                 maxWidth: .infinity,
                 maxHeight: .infinity
             )
+            .modifier(TabSwipeOffset(
+                x: swipeController.pageTranslation(
+                    width: geometry.size.width,
+                    selectedTab: controller.selectedTab
+                ),
+                generation: swipeController.swipeGeneration,
+                presentation: swipeController.swipePresentation
+            ))
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(
+                TabSwipeGesture(
+                    canBegin: { direction in
+                        swipeController.canBeginSwipe(
+                            direction,
+                            horizontalSizeClass: horizontalSizeClass,
+                            controller: controller
+                        )
+                    },
+                    onEvent: { event in
+                        swipeController.handleSwipe(
+                            event,
+                            width: geometry.size.width,
+                            controller: controller,
+                            reduceMotion: reduceMotion
+                        )
+                    }
+                )
+            )
+            .onChange(of: geometry.size.width) { _, _ in
+                swipeController.resetSwipe()
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
                     .frame(
@@ -55,12 +87,19 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
             .animation(
-                TabBarController.slideAnimation,
+                reduceMotion ? nil : TabBarController.slideAnimation,
                 value: controller.isTabBarHidden
             )
             .overlay(alignment: .bottom) {
                 TabBarComponent(
-                    selectedTab: $controller.selectedTab
+                    selectedTab: Binding(
+                        get: { controller.selectedTab },
+                        set: { tab in
+                            swipeController.resetSwipe()
+                            controller.activate(tab)
+                        }
+                    ),
+                    isHidden: controller.isTabBarHidden
                 )
                 .frame(height: tabBarHeight)
                 .padding(.horizontal, tabBarSideInset)
@@ -70,7 +109,7 @@ struct ContentView: View {
                         : safeBottom - bottomInset
                 )
                 .animation(
-                    TabBarController.slideAnimation,
+                    reduceMotion ? nil : TabBarController.slideAnimation,
                     value: controller.isTabBarHidden
                 )
                 .allowsHitTesting(
