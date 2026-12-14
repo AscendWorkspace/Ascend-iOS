@@ -26,32 +26,10 @@
         },
       ],
     }, {
-      "kind": "folder",
-      "path": "AppWidgets",
-      "target-membership": [
-        "AppWidgetsExtension",
-      ],
-      "membership-exceptions": [
-        {
-          "target": "AppWidgetsExtension",
-          "exclusions": [
-            "Info.plist",
-          ],
-        },
-      ],
-    }, {
-      "kind": "group",
-      "name": "Frameworks",
-      "children": [
-        { "path": "<SDK>/System/Library/Frameworks/WidgetKit.framework", "target-membership": [ "AppWidgetsExtension/frameworks" ] },
-        { "path": "<SDK>/System/Library/Frameworks/SwiftUI.framework", "target-membership": [ "AppWidgetsExtension/frameworks" ] },
-      ],
-    }, {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/ascend-iOS.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/AppWidgetsExtension.appex", "id": "1E8F90A830CE1F9F00D13E0E", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "ascend-iOS/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -61,18 +39,10 @@
       "id": "000000000000000100000000",
       "product": "Products/ascend-iOS.app",
       "product-type": "application",
-      "dependencies": [
-        "AppWidgetsExtension",
-      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
-        {
-          "kind": "copy",
-          "name": "Embed Foundation Extensions",
-          "bundle-base-path": "plugins-directory",
-        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "AppIconLight AppIconDark",
@@ -87,8 +57,6 @@
         "INFOPLIST_FILE": "ascend-iOS/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Ascend",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
-        "INFOPLIST_KEY_NSSupportsLiveActivities": "YES",
-        "INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
@@ -115,47 +83,6 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
-      },
-    }, {
-      "name": "AppWidgetsExtension",
-      "id": "1E8F90A730CE1F9F00D13E0E",
-      "product": "Products/AppWidgetsExtension.appex",
-      "product-type": "app-extension",
-      "build-phases": [
-        "compile-sources",
-        "frameworks",
-        "resources",
-      ],
-      "build-settings": {
-        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
-        "ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME": "WidgetBackground",
-        "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "1",
-        "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_FILE": "AppWidgets/Info.plist",
-        "INFOPLIST_KEY_CFBundleDisplayName": "AppWidgets",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
-        "LD_RUNPATH_SEARCH_PATHS": [
-          "$(inherited)",
-          "@executable_path/Frameworks",
-          "@executable_path/../../Frameworks",
-        ],
-        "MARKETING_VERSION": "1.0",
-        "PRODUCT_BUNDLE_IDENTIFIER": "com.maksimdurmanovpersonalteam.ascendiOS.AppWidgets",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
-        "SDKROOT": "iphoneos",
-        "SKIP_INSTALL": "YES",
-        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
-        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
-        "SUPPORTS_MACCATALYST": "NO",
-        "SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD": "NO",
-        "SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD": "NO",
-        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
-        "SWIFT_EMIT_LOC_STRINGS": "YES",
-        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
-        "SWIFT_VERSION": "5.0",
-        "TARGETED_DEVICE_FAMILY": "1,2",
-        "VALIDATE_PRODUCT[config=Release]": "YES",
       },
     },
   ],

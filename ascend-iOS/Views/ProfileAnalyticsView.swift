@@ -14,29 +14,11 @@ struct ProfileAnalyticsView: View {
             description: Text("Your activity statistics will appear here.")
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.top, topInset + 48)
+        .padding(.top, ScreenNavigationBarMetrics.contentTop(topInset))
         .background(Color(uiColor: .systemGroupedBackground))
         .overlay(alignment: .top) {
-            ZStack {
-                Text("Analytics")
-                    .font(.system(size: 17, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .allowsHitTesting(false)
-
-                HStack {
-                    GlassNavigationButton(
-                        systemImage: "chevron.backward",
-                        accessibilityLabel: "Back",
-                        capsuleRole: .leading,
-                        action: onBack
-                    )
-                    Spacer(minLength: 0)
-                        .allowsHitTesting(false)
-                }
-            }
-            .frame(height: 44)
-            .padding(.horizontal, 16)
-            .padding(.top, topInset + 4)
+            ScreenNavigationBar(title: "Analytics", onBack: onBack)
+                .padding(.top, topInset + ScreenNavigationBarMetrics.topSpacing)
         }
     }
 }

@@ -10,9 +10,6 @@ struct AppearanceView: View {
     @State private var isChangingIcon = false
     @State private var errorMessage: String?
 
-    private let navigationHeight: CGFloat = 44
-    private let navigationTopSpacing: CGFloat = 4
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
@@ -44,7 +41,7 @@ struct AppearanceView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, topInset + navigationTopSpacing + navigationHeight + 24)
+            .padding(.top, ScreenNavigationBarMetrics.contentTop(topInset) + 24)
             .padding(.bottom, 24)
             .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
@@ -52,8 +49,8 @@ struct AppearanceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemGroupedBackground))
         .overlay(alignment: .top) {
-            navigationBar
-                .padding(.top, topInset + navigationTopSpacing)
+            ScreenNavigationBar(title: "Appearance", onBack: onBack)
+                .padding(.top, topInset + ScreenNavigationBarMetrics.topSpacing)
         }
         .onAppear(perform: refreshSelection)
         .onChange(of: scenePhase) { _, phase in
@@ -69,28 +66,6 @@ struct AppearanceView: View {
         } message: {
             Text(errorMessage ?? "")
         }
-    }
-
-    private var navigationBar: some View {
-        ZStack {
-            Text("Appearance")
-                .font(.system(size: 17, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-                .allowsHitTesting(false)
-
-            HStack {
-                GlassNavigationButton(
-                    systemImage: "chevron.backward",
-                    accessibilityLabel: "Back",
-                    capsuleRole: .leading,
-                    action: onBack
-                )
-                Spacer(minLength: 0)
-                    .allowsHitTesting(false)
-            }
-        }
-        .frame(height: navigationHeight)
-        .padding(.horizontal, 16)
     }
 
     private func iconButton(_ option: AppIconOption) -> some View {
