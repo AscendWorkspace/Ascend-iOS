@@ -12,6 +12,7 @@ struct QuestsView: View {
             }
                 .searchable(text: $searchText, isPresented: $isSearchPresented, prompt: "Search quests")
                 .searchToolbarBehavior(.minimize)
+                .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
                 .toolbar {
                     DefaultToolbarItem(
                         kind: .search,

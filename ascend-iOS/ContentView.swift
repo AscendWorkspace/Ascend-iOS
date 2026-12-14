@@ -1,6 +1,17 @@
 import SwiftUI
 
 struct ContentView: View {
+    var body: some View {
+        ScreenNavigationHost()
+            .ignoresSafeArea(.container)
+    }
+}
+
+/// The tab interface is the root screen of the application navigation stack.
+struct TabRootView: View {
+    let onAppearance: () -> Void
+    let onAnalytics: () -> Void
+    let onTabNavigationStarted: () -> Void
 
     @State private var controller = TabBarController()
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -13,6 +24,7 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let safeTop = geometry.safeAreaInsets.top
             let safeBottom = geometry.safeAreaInsets.bottom
 
             let bottomInset = max(
@@ -27,11 +39,13 @@ struct ContentView: View {
 
             ZStack {
                 ForEach(TabItem.allCases) { tab in
-                    tabContent(tab)
+                    tabContent(tab, topInset: safeTop)
                         .frame(
                             maxWidth: .infinity,
                             maxHeight: .infinity
                         )
+                        // Only Profile scrolls into the status-bar region.
+                        .padding(.top, tab == .profile ? 0 : safeTop)
                         .offset(x: swipeController.pageBaseOffset(tab, width: geometry.size.width))
                         .allowsHitTesting(
                             controller.selectedTab == tab && !swipeController.isSettling
@@ -65,6 +79,9 @@ struct ContentView: View {
                         )
                     },
                     onEvent: { event in
+                        if case .began = event {
+                            onTabNavigationStarted()
+                        }
                         swipeController.handleSwipe(
                             event,
                             width: geometry.size.width,
@@ -77,6 +94,8 @@ struct ContentView: View {
             .onChange(of: geometry.size.width) { _, _ in
                 swipeController.resetSwipe()
             }
+            // Expand the clipped page viewport, not just the Profile scroll view.
+            .ignoresSafeArea(.container, edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear
                     .frame(
@@ -95,6 +114,9 @@ struct ContentView: View {
                     selectedTab: Binding(
                         get: { controller.selectedTab },
                         set: { tab in
+                            if tab != controller.selectedTab {
+                                onTabNavigationStarted()
+                            }
                             swipeController.resetSwipe()
                             controller.activate(tab)
                         }
@@ -120,11 +142,21 @@ struct ContentView: View {
                 )
             }
         }
+        // Keep the entire root, including the home-indicator area and the
+        // transparent tab bar inset, on the same background as its pages.
+        .background {
+            Color(uiColor: .systemGroupedBackground)
+                .ignoresSafeArea(.container)
+        }
+        .onChange(of: controller.selectedTab) { _, _ in
+            // Also cover selection changes not initiated by the tab bar.
+            onTabNavigationStarted()
+        }
         .environment(controller)
     }
 
     @ViewBuilder
-    private func tabContent(_ tab: TabItem) -> some View {
+    private func tabContent(_ tab: TabItem, topInset: CGFloat) -> some View {
         switch tab {
         case .home:
             HomeView()
@@ -136,7 +168,14 @@ struct ContentView: View {
             QuestsView()
 
         case .profile:
-            ProfileView()
+            ProfileView(
+                topInset: topInset,
+                showsNavigation: swipeController.isPageParticipating(
+                    .profile, selectedTab: controller.selectedTab
+                ),
+                onAppearance: onAppearance,
+                onAnalytics: onAnalytics
+            )
         }
     }
 }

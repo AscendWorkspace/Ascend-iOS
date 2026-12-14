@@ -26,7 +26,11 @@ enum GlassMaterial: Equatable {
         }
 
         let effect = UIGlassEffect(style: style)
-        effect.tintColor = tint
+        // A flight can configure an effect before UIKit has propagated its
+        // parent traits. Resolve dynamic tints for the requested appearance.
+        effect.tintColor = tint?.resolvedColor(with: UITraitCollection(
+            userInterfaceStyle: isDark ? .dark : .light
+        ))
         effect.isInteractive = isInteractive
         return effect
     }

@@ -17,6 +17,7 @@ struct SkillsView: View {
                     prompt: "Search skills"
                 )
                 .searchToolbarBehavior(.minimize)
+                .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
                 .toolbar {
                     DefaultToolbarItem(
                         kind: .search,
